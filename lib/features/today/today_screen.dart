@@ -315,7 +315,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${_greeting(now)}, ${profile.name}',
+                            '${_greeting(now)}, ${profile.name.trim().split(RegExp(r'\s+')).first}',
                             style: text.headlineMedium,
                           ),
                           const SizedBox(height: Gap.xxs),

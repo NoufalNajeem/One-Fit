@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/fitness_models.dart';
@@ -60,7 +62,11 @@ class CurrentDateKeyNotifier extends Notifier<String> {
       _lifecycle?.dispose();
     });
     _scheduleMidnightTick();
-    _lifecycle = AppLifecycleListener(onResume: refreshDate);
+    try {
+      _lifecycle = AppLifecycleListener(onResume: refreshDate);
+    } catch (_) {
+      // No Flutter binding (pure unit tests): the midnight timer still works.
+    }
     return FitStorage.dateKey(DateTime.now());
   }
 
@@ -103,6 +109,39 @@ class UserProfileNotifier extends Notifier<UserProfile> {
     await FitStorage.saveProfile(updated);
   }
 
+  /// Picks a new profile picture and keeps only the latest one on disk.
+  Future<AddPhotoResult> changeAvatar(PhotoOrigin origin) async {
+    try {
+      final picked = await ref.read(photoSourceProvider).pick(origin);
+      if (picked == null) return AddPhotoResult.cancelled;
+      final store = ref.read(avatarStoreProvider);
+      final name = await store.save(
+        picked,
+        'avatar_${DateTime.now().millisecondsSinceEpoch}',
+      );
+      final old = state.avatarFileName;
+      final next = state.copyWith(avatarFileName: name);
+      state = next;
+      await FitStorage.saveProfile(next);
+      if (old != null && old != name) await store.delete(old);
+      return AddPhotoResult.added;
+    } catch (_) {
+      return AddPhotoResult.failed;
+    }
+  }
+
+  Future<void> removeAvatar() async {
+    final old = state.avatarFileName;
+    final next = state.copyWith(clearAvatar: true);
+    state = next;
+    await FitStorage.saveProfile(next);
+    if (old != null) {
+      try {
+        await ref.read(avatarStoreProvider).delete(old);
+      } catch (_) {}
+    }
+  }
+
   Future<void> completeOnboarding(UserProfile completed) async {
     final saved = completed.copyWith(onboardingComplete: true);
     state = saved;
@@ -114,7 +153,16 @@ class UserProfileNotifier extends Notifier<UserProfile> {
   }
 
   Future<void> deleteAllData() async {
-    await ref.read(photoStoreProvider).deleteAll();
+    // Folders can be unavailable (permissions, desktop, tests); never let that
+    // stop the rest of the data from being deleted.
+    for (final store in [
+      ref.read(photoStoreProvider),
+      ref.read(avatarStoreProvider),
+    ]) {
+      try {
+        await store.deleteAll();
+      } catch (_) {}
+    }
     await FitStorage.deleteAllData();
     state = UserProfile.initial();
     ref.invalidate(bodyMeasurementsProvider);
@@ -444,6 +492,22 @@ final photoSourceProvider =
     Provider<PhotoSource>((ref) => const ImagePickerPhotoSource());
 
 final photoStoreProvider = Provider<ProgressPhotoStore>((ref) => ProgressPhotoStore());
+
+/// Private folder holding the single profile picture.
+final avatarStoreProvider = Provider<ProgressPhotoStore>((ref) {
+  return ProgressPhotoStore(
+    baseDir: () async {
+      final docs = await getApplicationDocumentsDirectory();
+      return Directory('${docs.path}/profile_photo');
+    },
+  );
+});
+
+final avatarStoreReadyProvider = FutureProvider<ProgressPhotoStore>((ref) async {
+  final store = ref.watch(avatarStoreProvider);
+  await store.ensureReady();
+  return store;
+});
 
 /// Completes once the photo folder exists, so widgets can read files sync.
 final photoStoreReadyProvider = FutureProvider<ProgressPhotoStore>((ref) async {

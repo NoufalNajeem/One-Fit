@@ -1,6 +1,5 @@
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/fitness_models.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/fit_providers.dart';
-import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/unit_converter.dart';
@@ -19,7 +17,21 @@ import 'session_summary_sheet.dart';
 import 'start_session_sheet.dart';
 import 'weekly_plan_editor_sheet.dart';
 
-enum _WorkoutView { gym, home, weekly, history }
+/// Which part of the exercise library is shown in the Exercises tab.
+enum _Library {
+  gym('Gym', WorkoutCategory.gym),
+  home('Home', WorkoutCategory.home),
+  cardio('Cardio', WorkoutCategory.cardio),
+  warmup('Warm-up', WorkoutCategory.warmup),
+  stretch('Stretch', WorkoutCategory.cooldown);
+
+  const _Library(this.label, this.category);
+  final String label;
+  final WorkoutCategory category;
+
+  /// Cardio, warm-ups and stretches are timed, so muscle filters add little.
+  bool get usesMuscleFilter => this != cardio;
+}
 
 class WorkoutsScreen extends ConsumerStatefulWidget {
   const WorkoutsScreen({super.key});
@@ -28,11 +40,29 @@ class WorkoutsScreen extends ConsumerStatefulWidget {
   ConsumerState<WorkoutsScreen> createState() => _WorkoutsScreenState();
 }
 
-class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
-  _WorkoutView _view = _WorkoutView.gym;
+class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 3, vsync: this);
+  _Library _library = _Library.gym;
   MuscleGroup? _muscleFilter;
   DifficultyLevel? _difficultyFilter;
   String _search = '';
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _openLibrary(_Library library) {
+    setState(() {
+      _library = library;
+      _muscleFilter = null;
+      _difficultyFilter = null;
+      _search = '';
+    });
+    _tabs.animateTo(1);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,231 +80,95 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
       appBar: AppBar(
         title: const Text('Workouts'),
         actions: [
-          TextButton.icon(
-            onPressed: () => showStarterSplitPickerSheet(context, ref),
-            icon: const Icon(LucideIcons.calendarDays, size: 16),
-            label: const Text('Splits'),
-          ),
-          IconButton(
-            tooltip: 'New custom routine',
-            onPressed: () {
-              final list = (exercisesAsync.value ?? const <Exercise>[])
-                  .where((e) =>
-                      e.category == WorkoutCategory.gym ||
-                      e.category == WorkoutCategory.home)
-                  .toList();
-              _showRoutineBuilder(context, list);
-            },
-            icon: const Icon(LucideIcons.plus, size: 20),
+          Padding(
+            padding: const EdgeInsets.only(right: Gap.md),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: exercisesAsync.hasValue
+                  ? () => showStartSessionSheet(
+                      context,
+                      ref: ref,
+                      allExercises: exercisesAsync.value!,
+                    )
+                  : null,
+              icon: const Icon(LucideIcons.play, size: 16),
+              label: const Text('Start workout'),
+            ),
           ),
         ],
-      ),
-      body: Column(
-        children: [
-          if (exercisesAsync.hasValue)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, Gap.xs),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 40,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: 7,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: Gap.xxs),
-                            itemBuilder: (_, idx) {
-                              final wd = idx + 1;
-                              final isToday = wd == todayWeekday;
-                              final plan = weeklyPlans[idx];
-                              return Tooltip(
-                                message:
-                                    '${WorkoutAnalytics.weekdayNames[idx]}: ${plan.isRestDay ? 'Rest' : plan.displayLabel}',
-                                child: ChoiceChip(
-                                  visualDensity: VisualDensity.compact,
-                                  label: Text(
-                                    WorkoutAnalytics.weekdayShortNames[idx],
-                                  ),
-                                  selected: isToday,
-                                  onSelected: (_) => showDayPlanEditorSheet(
-                                    context,
-                                    ref: ref,
-                                    weekday: wd,
-                                    allExercises: exercisesAsync.value!,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: Gap.xs),
-                      FilledButton.icon(
-                        onPressed: () => showStartSessionSheet(
-                          context,
-                          ref: ref,
-                          allExercises: exercisesAsync.value!,
-                        ),
-                        icon: const Icon(LucideIcons.play, size: 16),
-                        label: const Text('Start session'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          if (activeSession != null && exercisesAsync.hasValue)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, Gap.xs),
-              child: Card(
-                child: ListTile(
-                  contentPadding: Insets.card,
-                  leading: Icon(LucideIcons.play, color: fit.steps),
-                  title: Text(
-                    'Continue: ${activeSession.routineName}',
-                    style: text.titleMedium,
-                  ),
-                  subtitle: Text(
-                    '${activeSession.completedSets} of ${activeSession.setLogs.length} sets done',
-                    style: text.bodyMedium,
-                  ),
-                  trailing: FilledButton(
-                    onPressed: () => _resumeSession(
-                      context,
-                      activeSession,
-                      exercisesAsync.value!,
-                    ),
-                    child: const Text('Resume'),
-                  ),
-                ),
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, Gap.sm),
-            child: SegmentedButton<_WorkoutView>(
-              segments: const [
-                ButtonSegment(
-                  value: _WorkoutView.gym,
-                  label: Text('Gym'),
-                ),
-                ButtonSegment(
-                  value: _WorkoutView.home,
-                  label: Text('Home'),
-                ),
-                ButtonSegment(
-                  value: _WorkoutView.weekly,
-                  label: Text('Week'),
-                ),
-                ButtonSegment(
-                  value: _WorkoutView.history,
-                  label: Text('History'),
-                ),
-              ],
-              selected: {_view},
-              onSelectionChanged: (s) => setState(() => _view = s.first),
-            ),
-          ),
-          if (_view == _WorkoutView.gym || _view == _WorkoutView.home) ...[
-            Padding(
-              padding: Insets.screen,
-              child: TextField(
-                decoration: const InputDecoration(
-                  hintText: 'Search exercises or equipment...',
-                  prefixIcon: Icon(LucideIcons.search),
-                ),
-                onChanged: (v) => setState(() => _search = v),
-              ),
-            ),
-            const SizedBox(height: Gap.xs),
-            SizedBox(
-              height: 42,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: Insets.screen,
-                children: [
-                  ChoiceChip(
-                    label: const Text('All muscles'),
-                    selected: _muscleFilter == null,
-                    onSelected: (_) => setState(() => _muscleFilter = null),
-                  ),
-                  const SizedBox(width: Gap.xs),
-                  ...MuscleGroup.values.map(
-                    (m) => Padding(
-                      padding: const EdgeInsets.only(right: Gap.xs),
-                      child: ChoiceChip(
-                        label: Text(m.label),
-                        selected: _muscleFilter == m,
-                        onSelected: (_) => setState(
-                          () => _muscleFilter = _muscleFilter == m ? null : m,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: Insets.screen,
-                children: DifficultyLevel.values
-                    .map(
-                      (d) => Padding(
-                        padding: const EdgeInsets.only(right: Gap.xs),
-                        child: FilterChip(
-                          label: Text(d.label),
-                          selected: _difficultyFilter == d,
-                          onSelected: (_) => setState(
-                            () => _difficultyFilter =
-                                _difficultyFilter == d ? null : d,
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: const [
+            Tab(text: 'Plan'),
+            Tab(text: 'Exercises'),
+            Tab(text: 'History'),
           ],
-          const SizedBox(height: Gap.xs),
-          Expanded(
-            child: exercisesAsync.when(
-              loading: () => _buildLoadingSkeleton(context),
-              error: (err, _) => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Could not load exercises.', style: text.titleMedium),
-                    const SizedBox(height: Gap.sm),
-                    FilledButton.tonal(
-                      onPressed: () => ref.invalidate(bundledExercisesProvider),
-                      child: const Text('Retry'),
+        ),
+      ),
+      body: exercisesAsync.when(
+        loading: () => _buildLoadingSkeleton(context),
+        error: (err, _) => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Could not load exercises.', style: text.titleMedium),
+              const SizedBox(height: Gap.sm),
+              FilledButton.tonal(
+                onPressed: () => ref.invalidate(bundledExercisesProvider),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+        data: (allExercises) => Column(
+          children: [
+            if (activeSession != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, 0),
+                child: Card(
+                  child: ListTile(
+                    contentPadding: Insets.card,
+                    leading: Icon(LucideIcons.play, color: fit.steps),
+                    title: Text(
+                      'Continue: ${activeSession.routineName}',
+                      style: text.titleMedium,
                     ),
-                  ],
+                    subtitle: Text(
+                      '${activeSession.completedSets} of ${activeSession.setLogs.length} sets done',
+                      style: text.bodyMedium,
+                    ),
+                    trailing: FilledButton(
+                      onPressed: () =>
+                          _resumeSession(context, activeSession, allExercises),
+                      child: const Text('Resume'),
+                    ),
+                  ),
                 ),
               ),
-              data: (allExercises) {
-                if (_view == _WorkoutView.weekly) {
-                  return _buildWeeklyAndRoutinesList(
+            Expanded(
+              child: TabBarView(
+                controller: _tabs,
+                // Tabs change by tapping only, so horizontal chip rows and
+                // lists never fight a sideways swipe.
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  _buildWeeklyAndRoutinesList(
                     context,
                     weeklyPlans,
                     routines,
                     allExercises,
                     todayWeekday,
                     colors,
-                  );
-                }
-                if (_view == _WorkoutView.history) {
-                  return _buildHistoryList(context, sessions, allExercises);
-                }
-                return _buildExerciseList(context, allExercises);
-              },
+                  ),
+                  _buildExercisesTab(context, allExercises),
+                  _buildHistoryList(context, sessions, allExercises),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -301,93 +195,268 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
     );
   }
 
-  Widget _buildExerciseList(
-    BuildContext context,
-    List<Exercise> allExercises,
-  ) {
-    final targetCat =
-        _view == _WorkoutView.gym ? WorkoutCategory.gym : WorkoutCategory.home;
+  bool _matchesSearch(Exercise e, String q) =>
+      q.isEmpty ||
+      e.name.toLowerCase().contains(q) ||
+      e.equipment.toLowerCase().contains(q) ||
+      e.muscleGroup.label.toLowerCase().contains(q);
+
+  Widget _buildExercisesTab(BuildContext context, List<Exercise> allExercises) {
+    final text = context.text;
+    final colors = context.colors;
     final q = _search.trim().toLowerCase();
 
-    final items = allExercises.where((e) {
-      if (e.category != targetCat) return false;
+    final inLibrary = allExercises
+        .where((e) => e.category == _library.category && _matchesSearch(e, q))
+        .toList();
+
+    int musclesCount(MuscleGroup m) => inLibrary
+        .where(
+          (e) =>
+              e.muscleGroup == m &&
+              (_difficultyFilter == null || e.difficulty == _difficultyFilter),
+        )
+        .length;
+    int levelCount(DifficultyLevel d) => inLibrary
+        .where(
+          (e) =>
+              e.difficulty == d &&
+              (_muscleFilter == null || e.muscleGroup == _muscleFilter),
+        )
+        .length;
+
+    final items = inLibrary.where((e) {
       if (_muscleFilter != null && e.muscleGroup != _muscleFilter) return false;
       if (_difficultyFilter != null && e.difficulty != _difficultyFilter) {
         return false;
       }
-      if (q.isNotEmpty) {
-        return e.name.toLowerCase().contains(q) ||
-            e.equipment.toLowerCase().contains(q) ||
-            e.muscleGroup.label.toLowerCase().contains(q);
-      }
       return true;
     }).toList();
 
+    final muscles = MuscleGroup.values
+        .where((m) => _library.usesMuscleFilter && musclesCount(m) > 0)
+        .toList();
+    final filtersActive =
+        _muscleFilter != null ||
+        _difficultyFilter != null ||
+        _search.trim().isNotEmpty;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xs),
+          child: TextField(
+            decoration: const InputDecoration(
+              hintText: 'Search exercises or equipment',
+              prefixIcon: Icon(LucideIcons.search),
+            ),
+            onChanged: (v) => setState(() => _search = v),
+          ),
+        ),
+        // A wrapping row (not a scrolling one) so all five are always visible.
+        Padding(
+          padding: Insets.screen,
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: Gap.xs,
+              children: [
+                for (final lib in _Library.values)
+                  ChoiceChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(lib.label),
+                    selected: _library == lib,
+                    onSelected: (_) => setState(() {
+                      _library = lib;
+                      _muscleFilter = null;
+                      _difficultyFilter = null;
+                    }),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (muscles.isNotEmpty)
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: Insets.screen,
+              children: [
+                for (final m in muscles)
+                  Padding(
+                    padding: const EdgeInsets.only(right: Gap.xs),
+                    child: FilterChip(
+                      label: Text('${m.label} ${musclesCount(m)}'),
+                      selected: _muscleFilter == m,
+                      showCheckmark: false,
+                      // Tap again to clear.
+                      onSelected: (_) => setState(
+                        () => _muscleFilter = _muscleFilter == m ? null : m,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.sm, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${items.length} ${items.length == 1 ? 'exercise' : 'exercises'}',
+                  style: text.labelLarge,
+                ),
+              ),
+              if (filtersActive)
+                TextButton(
+                  onPressed: () => setState(() {
+                    _muscleFilter = null;
+                    _difficultyFilter = null;
+                    _search = '';
+                  }),
+                  child: const Text('Clear filters'),
+                ),
+              if (_library != _Library.warmup)
+                PopupMenuButton<DifficultyLevel?>(
+                  tooltip: 'Filter by level',
+                  onSelected: (d) => setState(
+                    // Choosing the active level again clears it.
+                    () => _difficultyFilter = d == _difficultyFilter ? null : d,
+                  ),
+                  itemBuilder: (_) => [
+                    for (final d in DifficultyLevel.values)
+                      PopupMenuItem<DifficultyLevel?>(
+                        value: d,
+                        enabled: levelCount(d) > 0 || _difficultyFilter == d,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text('${d.label} (${levelCount(d)})'),
+                            ),
+                            if (_difficultyFilter == d)
+                              const Icon(LucideIcons.check, size: 16),
+                          ],
+                        ),
+                      ),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Gap.sm,
+                      vertical: Gap.xs,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _difficultyFilter?.label ?? 'Any level',
+                          style: text.labelLarge?.copyWith(
+                            color: _difficultyFilter == null
+                                ? colors.onSurfaceVariant
+                                : context.fit.accentText,
+                          ),
+                        ),
+                        const SizedBox(width: Gap.xxs),
+                        const Icon(LucideIcons.slidersHorizontal, size: 16),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(child: _buildExerciseList(context, items)),
+      ],
+    );
+  }
+
+  String _exerciseSubtitle(Exercise ex) => switch (ex.category) {
+    WorkoutCategory.cardio => '${ex.equipment}, ${ex.defaultReps}',
+    WorkoutCategory.warmup || WorkoutCategory.cooldown =>
+      '${ex.muscleGroup.label}, ${ex.defaultSets} x ${ex.defaultReps}',
+    _ =>
+      '${ex.muscleGroup.label}, ${ex.difficulty.label}, ${ex.defaultSets} x ${ex.defaultReps}',
+  };
+
+  Widget _buildExerciseList(BuildContext context, List<Exercise> items) {
     if (items.isEmpty) {
       return Center(
-        child: Text(
-          'No exercises match your filters.',
-          style: context.text.bodyMedium,
+        child: Padding(
+          padding: const EdgeInsets.all(Gap.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                LucideIcons.search,
+                size: 36,
+                color: context.colors.onSurfaceVariant,
+              ),
+              const SizedBox(height: Gap.sm),
+              Text('No exercises match', style: context.text.titleMedium),
+              const SizedBox(height: Gap.xxs),
+              Text(
+                'Try another muscle or level, or clear the filters.',
+                style: context.text.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: Gap.sm),
+              FilledButton.tonal(
+                onPressed: () => setState(() {
+                  _muscleFilter = null;
+                  _difficultyFilter = null;
+                  _search = '';
+                }),
+                child: const Text('Clear filters'),
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    return AnimationLimiter(
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(
-          Gap.lg,
-          Gap.xxs,
-          Gap.lg,
-          Gap.huge + Gap.xl,
-        ),
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final ex = items[index];
-          return AnimationConfiguration.staggeredList(
-            position: index,
-            duration: motionDuration(context, Motion.medium),
-            delay: motionDuration(context, Motion.stagger),
-            child: SlideAnimation(
-              verticalOffset: 16,
-              curve: Motion.emphasizedDecelerate,
-              child: FadeInAnimation(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: Gap.xs),
-                  child: Card(
-                    child: ListTile(
-                      contentPadding: Insets.card,
-                      leading: ClipRRect(
-                        borderRadius: Radii.inputBorder,
-                        child: SizedBox(
-                          width: 56,
-                          height: 56,
-                          child: ex.imageAssetPaths.isNotEmpty
-                              ? Image.asset(
-                                  ex.imageAssetPaths.first,
-                                  fit: BoxFit.cover,
-                                  cacheWidth: 160,
-                                  excludeFromSemantics: true,
-                                  errorBuilder: (_, _, _) =>
-                                      _exerciseIconBox(context),
-                                )
-                              : _exerciseIconBox(context),
-                        ),
-                      ),
-                      title: Text(ex.name, style: context.text.titleMedium),
-                      subtitle: Text(
-                        '${ex.muscleGroup.label} — ${ex.difficulty.label} — ${ex.defaultSets}x${ex.defaultReps}',
-                        style: context.text.bodyMedium,
-                      ),
-                      trailing: const Icon(LucideIcons.chevronRight, size: 18),
-                      onTap: () => showExerciseDetailAndProgress(context, ex),
-                    ),
-                  ),
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(
+        Gap.lg,
+        Gap.xxs,
+        Gap.lg,
+        Gap.huge + Gap.xl,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final ex = items[index];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: Gap.xs),
+          child: Card(
+            child: ListTile(
+              contentPadding: Insets.card,
+              leading: ClipRRect(
+                borderRadius: Radii.inputBorder,
+                child: SizedBox(
+                  width: 56,
+                  height: 56,
+                  child: ex.imageAssetPaths.isNotEmpty
+                      ? Image.asset(
+                          ex.imageAssetPaths.first,
+                          fit: BoxFit.cover,
+                          cacheWidth: 160,
+                          excludeFromSemantics: true,
+                          errorBuilder: (_, _, _) => _exerciseIconBox(context),
+                        )
+                      : _exerciseIconBox(context),
                 ),
               ),
+              title: Text(ex.name, style: context.text.titleMedium),
+              subtitle: Text(
+                _exerciseSubtitle(ex),
+                style: context.text.bodyMedium,
+              ),
+              trailing: const Icon(LucideIcons.chevronRight, size: 18),
+              onTap: () => showExerciseDetailAndProgress(context, ex),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -428,14 +497,40 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
         Gap.huge + Gap.xl,
       ),
       children: [
+        if (!weeklyPlans.any(
+          (p) => !p.isRestDay && p.effectiveExerciseIds.isNotEmpty,
+        ))
+          _SetUpWeekCard(
+            onSplits: () => showStarterSplitPickerSheet(context, ref),
+            onBuildOwn: () => _showRoutineBuilder(
+              context,
+              allExercises.where((e) => e.category.isPlannable).toList(),
+            ),
+          )
+        else
+          _TodayCard(
+            plan: weeklyPlans[todayWeekday - 1],
+            onStart: () => showStartSessionSheet(
+              context,
+              ref: ref,
+              allExercises: allExercises,
+            ),
+            onBrowseStretches: () => _openLibrary(_Library.stretch),
+          ),
+        const SizedBox(height: Gap.md),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('Weekly plan (Mon–Sun)', style: text.titleMedium),
-            TextButton.icon(
+            Expanded(child: Text('This week', style: text.titleMedium)),
+            TextButton(
               onPressed: () => showStarterSplitPickerSheet(context, ref),
-              icon: const Icon(LucideIcons.sparkles, size: 16),
-              label: const Text('Starter splits'),
+              child: const Text('Starter splits'),
+            ),
+            TextButton(
+              onPressed: () => _showRoutineBuilder(
+                context,
+                allExercises.where((e) => e.category.isPlannable).toList(),
+              ),
+              child: const Text('New routine'),
             ),
           ],
         ),
@@ -461,8 +556,9 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
                   backgroundColor: isToday
                       ? colors.primary
                       : colors.surfaceContainerHigh,
-                  foregroundColor:
-                      isToday ? colors.onPrimary : colors.onSurfaceVariant,
+                  foregroundColor: isToday
+                      ? colors.onPrimary
+                      : colors.onSurfaceVariant,
                   child: Text(WorkoutAnalytics.weekdayShortNames[idx]),
                 ),
                 title: Row(
@@ -498,7 +594,11 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
                           allExercises: allExercises,
                           initialRoutine: plan,
                         ),
-                        icon: Icon(LucideIcons.play, size: 18, color: fit.steps),
+                        icon: Icon(
+                          LucideIcons.play,
+                          size: 18,
+                          color: fit.steps,
+                        ),
                       ),
                     const Icon(LucideIcons.chevronRight, size: 18),
                   ],
@@ -529,8 +629,7 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
                     ),
                   ),
                   FilledButton.tonal(
-                    onPressed: () =>
-                        _showRoutineBuilder(context, allExercises),
+                    onPressed: () => _showRoutineBuilder(context, allExercises),
                     child: const Text('Build'),
                   ),
                 ],
@@ -567,9 +666,7 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
                   children: [
                     Row(
                       children: [
-                        Expanded(
-                          child: Text(t.name, style: text.titleMedium),
-                        ),
+                        Expanded(child: Text(t.name, style: text.titleMedium)),
                         Chip(
                           label: const Text('Template'),
                           backgroundColor: colors.surfaceContainerHigh,
@@ -630,7 +727,10 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
             children: [
               Icon(LucideIcons.history, size: 32, color: fit.accentText),
               const SizedBox(height: Gap.sm),
-              Text('No finished workout sessions yet.', style: text.titleMedium),
+              Text(
+                'No finished workout sessions yet.',
+                style: text.titleMedium,
+              ),
               const SizedBox(height: Gap.xs),
               Text(
                 'Completed sessions appear here with full set-by-set details.',
@@ -695,10 +795,8 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
 
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SessionPlayerScreen(
-          session: session,
-          exercises: exercises,
-        ),
+        builder: (_) =>
+            SessionPlayerScreen(session: session, exercises: exercises),
       ),
     );
   }
@@ -707,14 +805,14 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
     BuildContext context,
     List<Exercise> allExercises,
   ) async {
-    allExercises = allExercises
-        .where((e) =>
-            e.category == WorkoutCategory.gym ||
-            e.category == WorkoutCategory.home)
-        .toList();
+    allExercises = allExercises.where((e) => e.category.isPlannable).toList();
     final nameCtrl = TextEditingController();
     final selectedIds = <String>{};
-    final selectedDays = <int>{DateTime.monday, DateTime.wednesday, DateTime.friday};
+    final selectedDays = <int>{
+      DateTime.monday,
+      DateTime.wednesday,
+      DateTime.friday,
+    };
     var preferredTime = const TimeOfDay(hour: 18, minute: 0);
 
     const dayLabels = {
@@ -852,9 +950,7 @@ class _WorkoutsScreenState extends ConsumerState<WorkoutsScreen> {
                                       .saveRoutine(routine);
                                   if (sheetCtx.mounted) Navigator.pop(sheetCtx);
                                   if (mounted) {
-                                    setState(
-                                      () => _view = _WorkoutView.weekly,
-                                    );
+                                    setState(() => _tabs.animateTo(0));
                                   }
                                 },
                           child: const Text('Save routine'),
@@ -932,6 +1028,114 @@ class _RoutineCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayCard extends StatelessWidget {
+  const _TodayCard({
+    required this.plan,
+    required this.onStart,
+    required this.onBrowseStretches,
+  });
+
+  final WorkoutRoutine plan;
+  final VoidCallback onStart;
+  final VoidCallback onBrowseStretches;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = context.text;
+    final fit = context.fit;
+    final count = plan.effectiveExerciseIds.length;
+    final rest = plan.isRestDay || count == 0;
+
+    return Card(
+      child: Padding(
+        padding: Insets.card,
+        child: Row(
+          children: [
+            Icon(
+              rest ? LucideIcons.moon : LucideIcons.dumbbell,
+              color: rest ? context.colors.onSurfaceVariant : fit.steps,
+            ),
+            const SizedBox(width: Gap.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    rest ? 'Rest day' : 'Today: ${plan.displayLabel}',
+                    style: text.titleMedium,
+                  ),
+                  Text(
+                    rest
+                        ? 'Recover, or loosen up with a stretch.'
+                        : '$count ${count == 1 ? 'exercise' : 'exercises'}',
+                    style: text.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+            if (rest)
+              TextButton(
+                onPressed: onBrowseStretches,
+                child: const Text('Stretches'),
+              )
+            else
+              FilledButton.tonal(
+                onPressed: onStart,
+                child: const Text('Start'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown until the user has any workout planned, instead of a "Rest day" for
+/// every weekday.
+class _SetUpWeekCard extends StatelessWidget {
+  const _SetUpWeekCard({required this.onSplits, required this.onBuildOwn});
+
+  final VoidCallback onSplits;
+  final VoidCallback onBuildOwn;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = context.text;
+    return Card(
+      child: Padding(
+        padding: Insets.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Set up your week', style: text.titleMedium),
+            const SizedBox(height: Gap.xxs),
+            Text(
+              'Pick a ready-made split (push/pull/legs, upper/lower, full '
+              'body) or build your own. You can start a workout any time.',
+              style: text.bodyMedium,
+            ),
+            const SizedBox(height: Gap.sm),
+            Wrap(
+              spacing: Gap.xs,
+              runSpacing: Gap.xs,
+              children: [
+                FilledButton.tonal(
+                  onPressed: onSplits,
+                  child: const Text('Choose a split'),
+                ),
+                OutlinedButton(
+                  onPressed: onBuildOwn,
+                  child: const Text('Build my own'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

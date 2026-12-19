@@ -230,7 +230,10 @@ class _AllTipsTab extends ConsumerWidget {
                 return ChoiceChip(
                   label: Text(opt.$2),
                   selected: selectedGoal == opt.$1,
-                  onSelected: (_) => onGoalChanged(opt.$1),
+                  // Tap the active filter again to go back to All.
+                  onSelected: (_) => onGoalChanged(
+                    selectedGoal == opt.$1 && opt.$1 != 'all' ? 'all' : opt.$1,
+                  ),
                 );
               }).toList(),
             ),

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/fitness_models.dart';
+import 'goal_weight.dart';
 import 'health_calculators.dart';
 import 'workout_analytics.dart';
 
@@ -388,7 +389,7 @@ class RecompCalculator {
   /// plan and Nutrition tab all agree with the Recomp tab.
   static UserProfile applyGoalToProfile(UserProfile profile, BodyGoal goal) {
     final bmiValue = bmi(profile.weightKg, profile.heightCm);
-    return switch (goal) {
+    final base = switch (goal) {
       BodyGoal.cut => profile.copyWith(
           bodyGoal: goal,
           goalType: GoalType.lose,
@@ -405,6 +406,26 @@ class RecompCalculator {
           goalPace: GoalPace.mild,
         ),
     };
+    // A new goal starts clean: no old weekly tweak, and a goal weight that
+    // matches the new direction (none for maintenance).
+    final suggested = GoalWeight.suggest(
+      goal: base.goalType,
+      weightKg: base.weightKg,
+      heightCm: base.heightCm,
+    );
+    final keepGoalWeight = base.goalType != GoalType.maintain &&
+        base.goalWeightKg != null &&
+        GoalWeight.check(
+          goal: base.goalType,
+          currentKg: base.weightKg,
+          goalKg: base.goalWeightKg!,
+          heightCm: base.heightCm,
+        ).isValid;
+    return base.copyWith(
+      calorieAdjustmentKcal: 0,
+      clearGoalWeight: base.goalType == GoalType.maintain,
+      goalWeightKg: keepGoalWeight ? null : suggested,
+    );
   }
 
   /// Protein factors in g per kg of reference weight: (min, target, max).

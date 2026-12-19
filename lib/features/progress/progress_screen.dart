@@ -17,6 +17,7 @@ import '../../core/utils/health_calculators.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/utils/workout_analytics.dart';
 import '../today/quick_add_sheet.dart';
+import 'weekly_check_in_card.dart';
 
 enum ProgressRange {
   week('1W', 7),
@@ -30,7 +31,10 @@ enum ProgressRange {
 }
 
 class ProgressScreen extends ConsumerStatefulWidget {
-  const ProgressScreen({super.key});
+  const ProgressScreen({super.key, this.embedded = false});
+
+  /// True when shown as a tab inside Profile (no app bar of its own).
+  final bool embedded;
 
   @override
   ConsumerState<ProgressScreen> createState() => _ProgressScreenState();
@@ -113,23 +117,12 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     final exNameById = {for (final e in allExercises) e.id: e.name};
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Progress'),
-        actions: [
-          FilledButton.tonalIcon(
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              useSafeArea: true,
-              isScrollControlled: true,
-              showDragHandle: true,
-              builder: (_) => const WeightLogSheet(),
+      appBar: widget.embedded
+          ? null
+          : AppBar(
+              title: const Text('Progress'),
+              actions: const [_LogWeightButton(), SizedBox(width: Gap.sm)],
             ),
-            icon: const Icon(LucideIcons.scale, size: 18),
-            label: const Text('Log weight'),
-          ),
-          const SizedBox(width: Gap.sm),
-        ],
-      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           Gap.lg,
@@ -138,6 +131,15 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
           Gap.huge + Gap.xl,
         ),
         children: [
+          if (widget.embedded)
+            const Align(
+              alignment: Alignment.centerRight,
+              child: _LogWeightButton(),
+            ),
+          const GoalWeightCard(),
+          const SizedBox(height: Gap.sm),
+          const WeeklyCheckInCard(),
+          const SizedBox(height: Gap.md),
           SegmentedButton<ProgressRange>(
             segments: ProgressRange.values
                 .map((r) => ButtonSegment(value: r, label: Text(r.label)))
@@ -961,6 +963,25 @@ class _CaloriesRangeChart extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _LogWeightButton extends StatelessWidget {
+  const _LogWeightButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.tonalIcon(
+      onPressed: () => showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => const WeightLogSheet(),
+      ),
+      icon: const Icon(LucideIcons.scale, size: 18),
+      label: const Text('Log weight'),
     );
   }
 }

@@ -155,8 +155,7 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
     MuscleGroup? muscleFilter;
     final available = widget.allExercises
         .where((e) =>
-            e.category == WorkoutCategory.gym ||
-            e.category == WorkoutCategory.home)
+            e.category.isPlannable)
         .toList();
     final selected = _planned.map((e) => e.exerciseId).toSet();
 

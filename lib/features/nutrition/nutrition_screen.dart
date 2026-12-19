@@ -15,6 +15,7 @@ import '../../core/services/online_food_service.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/food_quantity.dart';
 import '../../core/utils/food_search.dart';
 import '../../core/utils/health_calculators.dart';
 import '../../core/widgets/progress_ring.dart';
@@ -175,6 +176,7 @@ class _DailyLogTab extends ConsumerWidget {
                       label: 'Protein',
                       grams: totals.proteinG,
                       targetGrams: plan.proteinGrams,
+                      overLimitGrams: pPlan.maxGrams,
                       color: fit.protein,
                     ),
                     _MacroMiniRing(
@@ -238,13 +240,19 @@ class _DailyLogTab extends ConsumerWidget {
                     runSpacing: Gap.xs,
                     children: proteinSuggestions.map((item) {
                       return ActionChip(
-                        avatar: Icon(LucideIcons.plus, size: 14, color: fit.protein),
+                        avatar: Icon(
+                          LucideIcons.plus,
+                          size: 14,
+                          color: fit.protein,
+                        ),
                         label: Text(
                           '${item.name.split('(').first.trim()} (+${item.proteinG.round()}g)',
                         ),
                         onPressed: () async {
                           HapticFeedback.lightImpact();
-                          await ref.read(foodLogProvider.notifier).logFood(
+                          await ref
+                              .read(foodLogProvider.notifier)
+                              .logFood(
                                 food: item,
                                 mealSlot: MealSlot.forHour(DateTime.now().hour),
                               );
@@ -320,7 +328,11 @@ class _DailyLogTab extends ConsumerWidget {
               itemBuilder: (_, idx) {
                 final combo = keralaFoodCombos[idx];
                 return ActionChip(
-                  avatar: Icon(LucideIcons.utensils, size: 14, color: fit.calories),
+                  avatar: Icon(
+                    LucideIcons.utensils,
+                    size: 14,
+                    color: fit.calories,
+                  ),
                   label: Text(combo.name),
                   onPressed: () async {
                     final items = combo.itemIds
@@ -329,10 +341,9 @@ class _DailyLogTab extends ConsumerWidget {
                         .toList();
                     if (items.isEmpty) return;
                     HapticFeedback.lightImpact();
-                    await ref.read(foodLogProvider.notifier).logFoodCombo(
-                          items: items,
-                          mealSlot: combo.mealSlot,
-                        );
+                    await ref
+                        .read(foodLogProvider.notifier)
+                        .logFoodCombo(items: items, mealSlot: combo.mealSlot);
                     if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -389,8 +400,9 @@ class _DailyLogTab extends ConsumerWidget {
         else
           ...MealSlot.values.map((slot) {
             final slotLogs = logs.where((e) => e.mealSlot == slot).toList();
-            final slotKcal =
-                slotLogs.fold<double>(0, (s, e) => s + e.calories).round();
+            final slotKcal = slotLogs
+                .fold<double>(0, (s, e) => s + e.calories)
+                .round();
             return Padding(
               padding: const EdgeInsets.only(bottom: Gap.sm),
               child: Card(
@@ -415,8 +427,9 @@ class _DailyLogTab extends ConsumerWidget {
                             else
                               Text(
                                 '${numFmt.format(slotKcal)} kcal',
-                                style: text.labelLarge
-                                    ?.copyWith(color: fit.accentText),
+                                style: text.labelLarge?.copyWith(
+                                  color: fit.accentText,
+                                ),
                               ),
                           ],
                         ),
@@ -445,7 +458,9 @@ class _DailyLogTab extends ConsumerWidget {
                                   ..showSnackBar(
                                     SnackBar(
                                       duration: const Duration(seconds: 5),
-                                      content: Text('Removed ${entry.foodName}'),
+                                      content: Text(
+                                        'Removed ${entry.foodName}',
+                                      ),
                                       action: SnackBarAction(
                                         label: 'Undo',
                                         onPressed: () => ref
@@ -488,6 +503,7 @@ class _MacroMiniRing extends StatelessWidget {
     required this.grams,
     required this.targetGrams,
     required this.color,
+    this.overLimitGrams,
   });
 
   final String label;
@@ -495,35 +511,51 @@ class _MacroMiniRing extends StatelessWidget {
   final double targetGrams;
   final Color color;
 
+  /// Intake above this counts as "over" (defaults to the target). Protein
+  /// passes its target on purpose, so it uses the top of its range.
+  final double? overLimitGrams;
+
   @override
   Widget build(BuildContext context) {
-    final ratio = targetGrams <= 0 ? 0.0 : (grams / targetGrams).clamp(0.0, 1.0);
+    final ratio = targetGrams <= 0
+        ? 0.0
+        : (grams / targetGrams).clamp(0.0, 1.0);
+    final limit = overLimitGrams ?? targetGrams;
+    final overBy = grams - limit > 1 ? grams - limit : 0.0;
+    final ringColor = overBy > 0 ? context.fit.warning : color;
     return Column(
       children: [
         ExcludeSemantics(
           child: ProgressRing(
             progress: ratio,
-            color: color,
+            color: ringColor,
             trackColor: context.fit.ringTrack,
             stroke: 6,
             size: 56,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(
-                '${grams.round()}g',
-                style: context.text.labelLarge,
-              ),
+              child: Text('${grams.round()}g', style: context.text.labelLarge),
             ),
           ),
         ),
         const SizedBox(height: Gap.xxs),
         Semantics(
           label: label,
-          value: '${grams.round()} of ${targetGrams.round()} grams',
+          value:
+              '${grams.round()} of ${targetGrams.round()} grams'
+              '${overBy > 0 ? ', ${overBy.round()} grams over' : ''}',
           child: ExcludeSemantics(
-            child: Text(
-              label,
-              style: context.text.labelLarge,
+            child: Column(
+              children: [
+                Text(label, style: context.text.labelLarge),
+                if (overBy > 0)
+                  Text(
+                    '+${overBy.round()} g over',
+                    style: context.text.labelSmall?.copyWith(
+                      color: context.fit.warning,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -595,13 +627,19 @@ class _FoodSearchTab extends ConsumerWidget {
         return Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, Gap.xs),
+              padding: const EdgeInsets.fromLTRB(
+                Gap.lg,
+                Gap.md,
+                Gap.lg,
+                Gap.xs,
+              ),
               child: Row(
                 children: [
                   Expanded(
                     child: TextField(
                       decoration: const InputDecoration(
-                        hintText: 'Search foods or Manglish (putt, barotta, meen...)',
+                        hintText:
+                            'Search foods or Manglish (putt, barotta, meen...)',
                         prefixIcon: Icon(LucideIcons.search),
                       ),
                       onChanged: onSearchChanged,
@@ -634,7 +672,10 @@ class _FoodSearchTab extends ConsumerWidget {
                   return ChoiceChip(
                     label: Text(cat),
                     selected: selectedCategory == cat,
-                    onSelected: (_) => onCategoryChanged(cat),
+                    // Tapping the active category again goes back to All.
+                    onSelected: (_) => onCategoryChanged(
+                      selectedCategory == cat && cat != 'All' ? 'All' : cat,
+                    ),
                   );
                 },
               ),
@@ -653,9 +694,7 @@ class _FoodSearchTab extends ConsumerWidget {
                   ),
                   children: [
                     if (recent.isNotEmpty) ...[
-                      Center(
-                        child: Text('Recent: ', style: text.labelSmall),
-                      ),
+                      Center(child: Text('Recent: ', style: text.labelSmall)),
                       ...recent.map(
                         (f) => Padding(
                           padding: const EdgeInsets.only(right: Gap.xs),
@@ -668,9 +707,7 @@ class _FoodSearchTab extends ConsumerWidget {
                       ),
                     ],
                     if (frequent.isNotEmpty) ...[
-                      Center(
-                        child: Text('Frequent: ', style: text.labelSmall),
-                      ),
+                      Center(child: Text('Frequent: ', style: text.labelSmall)),
                       ...frequent.map(
                         (f) => Padding(
                           padding: const EdgeInsets.only(right: Gap.xs),
@@ -683,19 +720,23 @@ class _FoodSearchTab extends ConsumerWidget {
                       ),
                     ],
                     if (popular.isNotEmpty) ...[
-                      Center(
-                        child: Text('Popular: ', style: text.labelSmall),
-                      ),
-                      ...popular.take(6).map(
-                        (f) => Padding(
-                          padding: const EdgeInsets.only(right: Gap.xs),
-                          child: ActionChip(
-                            label: Text(f.name.split('(').first.trim()),
-                            onPressed: () =>
-                                _showLogFoodSheet(context, ref, f, onLogged),
+                      Center(child: Text('Popular: ', style: text.labelSmall)),
+                      ...popular
+                          .take(6)
+                          .map(
+                            (f) => Padding(
+                              padding: const EdgeInsets.only(right: Gap.xs),
+                              child: ActionChip(
+                                label: Text(f.name.split('(').first.trim()),
+                                onPressed: () => _showLogFoodSheet(
+                                  context,
+                                  ref,
+                                  f,
+                                  onLogged,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
                     ],
                   ],
                 ),
@@ -709,13 +750,14 @@ class _FoodSearchTab extends ConsumerWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('No matching foods found.',
-                                style: text.titleMedium),
+                            Text(
+                              'No matching foods found.',
+                              style: text.titleMedium,
+                            ),
                             const SizedBox(height: Gap.sm),
                             if (q.length >= 2) ...[
                               FilledButton.icon(
-                                onPressed: () =>
-                                    _searchOnline(context, ref, q),
+                                onPressed: () => _searchOnline(context, ref, q),
                                 icon: const Icon(LucideIcons.globe, size: 18),
                                 label: Text("Search online for '$q'"),
                               ),
@@ -751,8 +793,7 @@ class _FoodSearchTab extends ConsumerWidget {
                             return Padding(
                               padding: const EdgeInsets.only(top: Gap.xs),
                               child: OutlinedButton.icon(
-                                onPressed: () =>
-                                    _searchOnline(context, ref, q),
+                                onPressed: () => _searchOnline(context, ref, q),
                                 icon: const Icon(LucideIcons.globe, size: 18),
                                 label: const Text('Not here? Search online'),
                               ),
@@ -769,7 +810,9 @@ class _FoodSearchTab extends ConsumerWidget {
                               curve: Motion.emphasizedDecelerate,
                               child: FadeInAnimation(
                                 child: Padding(
-                                  padding: const EdgeInsets.only(bottom: Gap.xs),
+                                  padding: const EdgeInsets.only(
+                                    bottom: Gap.xs,
+                                  ),
                                   child: Card(
                                     child: ListTile(
                                       contentPadding: Insets.card,
@@ -784,14 +827,18 @@ class _FoodSearchTab extends ConsumerWidget {
                                           if (food.approximate) ...[
                                             const SizedBox(width: Gap.xxs),
                                             Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: Gap.xs,
-                                                vertical: 2,
-                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: Gap.xs,
+                                                    vertical: 2,
+                                                  ),
                                               decoration: BoxDecoration(
-                                                color: colors.surfaceContainerHigh,
+                                                color:
+                                                    colors.surfaceContainerHigh,
                                                 borderRadius:
-                                                    BorderRadius.circular(Gap.xs),
+                                                    BorderRadius.circular(
+                                                      Gap.xs,
+                                                    ),
                                               ),
                                               child: Text(
                                                 'approx.',
@@ -808,12 +855,14 @@ class _FoodSearchTab extends ConsumerWidget {
                                           if (match.matchedAlias != null)
                                             Padding(
                                               padding: const EdgeInsets.only(
-                                                  bottom: 2),
+                                                bottom: 2,
+                                              ),
                                               child: Text(
                                                 "${food.name}, matched '${match.matchedAlias}'",
-                                                style: text.labelSmall?.copyWith(
-                                                  color: fit.accentText,
-                                                ),
+                                                style: text.labelSmall
+                                                    ?.copyWith(
+                                                      color: fit.accentText,
+                                                    ),
                                               ),
                                             ),
                                           Text(
@@ -826,7 +875,8 @@ class _FoodSearchTab extends ConsumerWidget {
                                                   ProteinQuality.complementary)
                                             Padding(
                                               padding: const EdgeInsets.only(
-                                                  top: 4),
+                                                top: 4,
+                                              ),
                                               child: Row(
                                                 children: [
                                                   Icon(
@@ -839,8 +889,8 @@ class _FoodSearchTab extends ConsumerWidget {
                                                     food.proteinQuality.label,
                                                     style: text.labelSmall
                                                         ?.copyWith(
-                                                      color: fit.protein,
-                                                    ),
+                                                          color: fit.protein,
+                                                        ),
                                                   ),
                                                 ],
                                               ),
@@ -859,7 +909,11 @@ class _FoodSearchTab extends ConsumerWidget {
                                         color: colors.primary,
                                       ),
                                       onTap: () => _showLogFoodSheet(
-                                          context, ref, food, onLogged),
+                                        context,
+                                        ref,
+                                        food,
+                                        onLogged,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -904,8 +958,9 @@ class _FoodSearchTab extends ConsumerWidget {
     WidgetRef ref,
     FoodItem food,
   ) async {
-    final saved =
-        await ref.read(customFoodsProvider.notifier).saveOnlineFood(food);
+    final saved = await ref
+        .read(customFoodsProvider.notifier)
+        .saveOnlineFood(food);
     if (!context.mounted) return;
     await _showLogFoodSheet(context, ref, saved, onLogged);
   }
@@ -945,8 +1000,7 @@ class _FoodSearchTab extends ConsumerWidget {
           content: Text('Looking up barcode...'),
         ),
       );
-    final lookup =
-        await ref.read(onlineFoodSourceProvider).lookupBarcode(code);
+    final lookup = await ref.read(onlineFoodSourceProvider).lookupBarcode(code);
     messenger.clearSnackBars();
     if (!context.mounted) return;
 
@@ -985,6 +1039,18 @@ class _FoodSearchTab extends ConsumerWidget {
     );
   }
 
+  /// Today's intake after adding [adding], compared with the plan.
+  IntakeCheck _intakeAfter(WidgetRef ref, OilAdjustedMacros adding) {
+    final totals = ref.read(todayNutritionTotalsProvider);
+    return HealthCalculators.checkIntake(
+      kcal: totals.calories + adding.calories,
+      proteinG: totals.proteinG + adding.proteinG,
+      carbsG: totals.carbsG + adding.carbsG,
+      fatG: totals.fatG + adding.fatG,
+      plan: ref.read(nutritionPlanProvider),
+    );
+  }
+
   Future<void> _showLogFoodSheet(
     BuildContext context,
     WidgetRef ref,
@@ -994,147 +1060,275 @@ class _FoodSearchTab extends ConsumerWidget {
     var slot = MealSlot.forHour(DateTime.now().hour);
     var servings = 1.0;
     var oilLevel = OilLevel.normal;
-
+    final unit = FoodQuantity.parseUnit(food.servingLabel);
+    final weighable = food.servingGrams > 0;
     await showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final text = ctx.text;
-            final fit = ctx.fit;
-            final adjusted = HealthCalculators.applyOilLevel(
-              food,
-              oilLevel,
-              servings: servings,
-            );
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(food.name, style: text.headlineMedium),
-                      const SizedBox(height: Gap.xxs),
-                      Text(
-                        '${food.servingLabel} — ${adjusted.calories.round()} kcal (P ${adjusted.proteinG.round()}g, C ${adjusted.carbsG.round()}g, F ${adjusted.fatG.round()}g)',
-                        style: text.titleMedium?.copyWith(color: fit.accentText),
-                      ),
-                      const SizedBox(height: Gap.xs),
-                      Text(food.note, style: text.bodyMedium),
-                      const SizedBox(height: Gap.md),
-                      Text('Meal', style: text.titleMedium),
-                      const SizedBox(height: Gap.xs),
-                      Wrap(
-                        spacing: Gap.xs,
-                        children: MealSlot.values.map((m) {
-                          return ChoiceChip(
-                            label: Text(m.label),
-                            selected: slot == m,
-                            onSelected: (_) => setSheetState(() => slot = m),
-                          );
-                        }).toList(),
-                      ),
-                      if (food.supportsOilLevel) ...[
-                        const SizedBox(height: Gap.md),
-                        Text('Cooking oil level', style: text.titleMedium),
+        // The controller lives in the sheet, so it is disposed only after the
+        // sheet has finished closing.
+        return _ControllerScope(
+          initialText: weighable ? FoodQuantity.trim(food.servingGrams) : '',
+          builder: (sheetCtx, gramsCtrl) => StatefulBuilder(
+            builder: (ctx, setSheetState) {
+              final text = ctx.text;
+              final fit = ctx.fit;
+              final adjusted = HealthCalculators.applyOilLevel(
+                food,
+                oilLevel,
+                servings: servings,
+              );
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(food.name, style: text.headlineMedium),
                         const SizedBox(height: Gap.xxs),
                         Text(
-                          'Adjusts ~40 kcal per tsp of coconut oil',
-                          style: text.bodyMedium,
+                          '${food.servingLabel} — ${adjusted.calories.round()} kcal (P ${adjusted.proteinG.round()}g, C ${adjusted.carbsG.round()}g, F ${adjusted.fatG.round()}g)',
+                          style: text.titleMedium?.copyWith(
+                            color: fit.accentText,
+                          ),
                         ),
+                        const SizedBox(height: Gap.xs),
+                        Text(food.note, style: text.bodyMedium),
+                        Builder(
+                          builder: (_) {
+                            final check = _intakeAfter(ref, adjusted);
+                            final message = check.message;
+                            if (message == null) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(top: Gap.sm),
+                              child: Container(
+                                width: double.infinity,
+                                padding: Insets.card,
+                                decoration: BoxDecoration(
+                                  color: fit.warning.withValues(alpha: 0.12),
+                                  borderRadius: Radii.inputBorder,
+                                ),
+                                child: Text(
+                                  'This puts you $message. You can still log it.',
+                                  style: text.bodyMedium,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: Gap.md),
+                        Text('Meal', style: text.titleMedium),
                         const SizedBox(height: Gap.xs),
                         Wrap(
                           spacing: Gap.xs,
-                          children: OilLevel.values.map((o) {
+                          children: MealSlot.values.map((m) {
                             return ChoiceChip(
-                              label: Text(o.label),
-                              selected: oilLevel == o,
-                              onSelected: (_) => setSheetState(() => oilLevel = o),
+                              label: Text(m.label),
+                              selected: slot == m,
+                              onSelected: (_) => setSheetState(() => slot = m),
                             );
                           }).toList(),
                         ),
-                      ],
-                      const SizedBox(height: Gap.md),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 56,
-                            height: 56,
-                            child: FilledButton.tonal(
-                              onPressed: servings <= 0.5
-                                  ? null
-                                  : () => setSheetState(() => servings -= 0.5),
-                              style: FilledButton.styleFrom(
-                                shape: const CircleBorder(),
-                                padding: EdgeInsets.zero,
-                              ),
-                              child: const Icon(LucideIcons.minus,
-                                  semanticLabel: 'Decrease servings'),
-                            ),
+                        if (food.supportsOilLevel) ...[
+                          const SizedBox(height: Gap.md),
+                          Text('Cooking oil level', style: text.titleMedium),
+                          const SizedBox(height: Gap.xxs),
+                          Text(
+                            'Adjusts ~40 kcal per tsp of coconut oil',
+                            style: text.bodyMedium,
                           ),
-                          const SizedBox(width: Gap.lg),
-                          Column(
-                            children: [
-                              Text(
-                                servings.toStringAsFixed(1),
-                                style: text.displaySmall,
-                              ),
-                              Text('servings', style: text.labelSmall),
-                            ],
-                          ),
-                          const SizedBox(width: Gap.lg),
-                          SizedBox(
-                            width: 56,
-                            height: 56,
-                            child: FilledButton.tonal(
-                              onPressed: servings >= 8.0
-                                  ? null
-                                  : () => setSheetState(() => servings += 0.5),
-                              style: FilledButton.styleFrom(
-                                shape: const CircleBorder(),
-                                padding: EdgeInsets.zero,
-                              ),
-                              child: const Icon(LucideIcons.plus,
-                                  semanticLabel: 'Increase servings'),
-                            ),
+                          const SizedBox(height: Gap.xs),
+                          Wrap(
+                            spacing: Gap.xs,
+                            children: OilLevel.values.map((o) {
+                              return ChoiceChip(
+                                label: Text(o.label),
+                                selected: oilLevel == o,
+                                onSelected: (_) =>
+                                    setSheetState(() => oilLevel = o),
+                              );
+                            }).toList(),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: Gap.lg),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          onPressed: () async {
-                            HapticFeedback.lightImpact();
-                            await ref.read(foodLogProvider.notifier).logFood(
-                                  food: food,
-                                  mealSlot: slot,
-                                  servings: servings,
-                                  oilLevel: food.supportsOilLevel ? oilLevel : null,
-                                );
-                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
-                            onLogged();
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Food logged')),
-                              );
-                            }
-                          },
-                          child: const Text('Log food'),
+                        const SizedBox(height: Gap.md),
+                        Text('How much?', style: text.titleMedium),
+                        const SizedBox(height: Gap.xxs),
+                        Text(
+                          '1 serving = ${food.servingLabel}',
+                          style: text.labelSmall,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: Gap.xs),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            IconButton.filledTonal(
+                              iconSize: 28,
+                              tooltip: unit != null
+                                  ? 'Fewer ${unit.unit}'
+                                  : 'Fewer servings',
+                              onPressed: servings <= 0.1
+                                  ? null
+                                  : () => setSheetState(() {
+                                      final stepServings = unit != null
+                                          ? unit.step / unit.perServing
+                                          : 0.5;
+                                      servings = (servings - stepServings)
+                                          .clamp(0.1, 50.0)
+                                          .toDouble();
+                                      gramsCtrl.text = FoodQuantity.trim(
+                                        servings * food.servingGrams,
+                                      );
+                                    }),
+                              icon: const Icon(LucideIcons.minus),
+                            ),
+                            const SizedBox(width: Gap.lg),
+                            Column(
+                              children: [
+                                Text(
+                                  unit != null
+                                      ? FoodQuantity.trim(
+                                          servings * unit.perServing,
+                                        )
+                                      : FoodQuantity.trim(servings),
+                                  style: text.displaySmall,
+                                ),
+                                Text(
+                                  unit != null ? unit.unit : 'servings',
+                                  style: text.labelSmall,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(width: Gap.lg),
+                            IconButton.filledTonal(
+                              iconSize: 28,
+                              tooltip: unit != null
+                                  ? 'More ${unit.unit}'
+                                  : 'More servings',
+                              onPressed: servings >= 50
+                                  ? null
+                                  : () => setSheetState(() {
+                                      final stepServings = unit != null
+                                          ? unit.step / unit.perServing
+                                          : 0.5;
+                                      servings = (servings + stepServings)
+                                          .clamp(0.1, 50.0)
+                                          .toDouble();
+                                      gramsCtrl.text = FoodQuantity.trim(
+                                        servings * food.servingGrams,
+                                      );
+                                    }),
+                              icon: const Icon(LucideIcons.plus),
+                            ),
+                          ],
+                        ),
+                        if (unit != null)
+                          Center(
+                            child: Text(
+                              '= ${FoodQuantity.trim(servings)} '
+                              '${servings == 1 ? 'serving' : 'servings'}',
+                              style: text.labelSmall,
+                            ),
+                          ),
+                        const SizedBox(height: Gap.sm),
+                        Wrap(
+                          spacing: Gap.xs,
+                          children: [
+                            for (final q in const [0.5, 1.0, 1.5, 2.0, 3.0])
+                              ChoiceChip(
+                                label: Text(
+                                  q == 0.5 ? '1/2' : FoodQuantity.trim(q),
+                                ),
+                                selected: servings == q,
+                                onSelected: (_) => setSheetState(() {
+                                  servings = q;
+                                  gramsCtrl.text = FoodQuantity.trim(
+                                    servings * food.servingGrams,
+                                  );
+                                }),
+                              ),
+                          ],
+                        ),
+                        if (weighable) ...[
+                          const SizedBox(height: Gap.sm),
+                          TextField(
+                            controller: gramsCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9.,]'),
+                              ),
+                            ],
+                            decoration: const InputDecoration(
+                              labelText: 'Or type the weight',
+                              suffixText: 'g',
+                            ),
+                            onChanged: (t) {
+                              final g = double.tryParse(
+                                t.trim().replaceAll(',', '.'),
+                              );
+                              final next = g == null
+                                  ? null
+                                  : FoodQuantity.servingsForGrams(
+                                      g,
+                                      food.servingGrams,
+                                    );
+                              if (next != null) {
+                                setSheetState(() => servings = next);
+                              }
+                            },
+                          ),
+                        ],
+                        const SizedBox(height: Gap.lg),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: () async {
+                              HapticFeedback.lightImpact();
+                              final overMessage = _intakeAfter(
+                                ref,
+                                adjusted,
+                              ).message;
+                              await ref
+                                  .read(foodLogProvider.notifier)
+                                  .logFood(
+                                    food: food,
+                                    mealSlot: slot,
+                                    servings: servings,
+                                    oilLevel: food.supportsOilLevel
+                                        ? oilLevel
+                                        : null,
+                                  );
+                              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                              onLogged();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      overMessage == null
+                                          ? 'Food logged'
+                                          : 'Food logged. You are $overMessage.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            child: const Text('Log food'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );
@@ -1422,12 +1616,21 @@ class _CalculatorTabState extends ConsumerState<_CalculatorTab> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _CalcStat('Protein', '${plan.proteinGrams.round()} g',
-                      highlight: fit.protein),
-                  _CalcStat('Carbs', '${plan.carbsGrams.round()} g',
-                      highlight: fit.carbs),
-                  _CalcStat('Fat', '${plan.fatGrams.round()} g',
-                      highlight: fit.fat),
+                  _CalcStat(
+                    'Protein',
+                    '${plan.proteinGrams.round()} g',
+                    highlight: fit.protein,
+                  ),
+                  _CalcStat(
+                    'Carbs',
+                    '${plan.carbsGrams.round()} g',
+                    highlight: fit.carbs,
+                  ),
+                  _CalcStat(
+                    'Fat',
+                    '${plan.fatGrams.round()} g',
+                    highlight: fit.fat,
+                  ),
                 ],
               ),
               const SizedBox(height: Gap.xs),
@@ -1488,4 +1691,31 @@ class _CalcStat extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Creates a [TextEditingController] and disposes it with the widget.
+class _ControllerScope extends StatefulWidget {
+  const _ControllerScope({required this.initialText, required this.builder});
+
+  final String initialText;
+  final Widget Function(BuildContext context, TextEditingController controller)
+  builder;
+
+  @override
+  State<_ControllerScope> createState() => _ControllerScopeState();
+}
+
+class _ControllerScopeState extends State<_ControllerScope> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _controller);
 }

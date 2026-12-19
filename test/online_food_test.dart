@@ -403,6 +403,71 @@ void main() {
       expect(find.text('Back Online Bar'), findsOneWidget);
     });
 
+    testWidgets('tapping the active food category again returns to All',
+        (tester) async {
+      await pumpNutrition(
+          tester, _FakeSource(const OnlineLookup(OnlineStatus.notFound)));
+      bool selected(String label) =>
+          tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label)).selected;
+
+      expect(selected('All'), isTrue);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Protein'));
+      await tester.pumpAndSettle();
+      expect(selected('Protein'), isTrue);
+      expect(selected('All'), isFalse);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Protein'));
+      await tester.pumpAndSettle();
+      expect(selected('Protein'), isFalse);
+      expect(selected('All'), isTrue);
+    });
+
+    testWidgets('logging past the target warns first and never blocks',
+        (tester) async {
+      final container = await pumpNutrition(
+          tester, _FakeSource(const OnlineLookup(OnlineStatus.notFound)));
+      final big = bundledFoods.firstWhere((f) => f.name.startsWith('Chicken breast'));
+      final plan = container.read(nutritionPlanProvider);
+      // Log enough that the plan is already exceeded.
+      final servings = (plan.targetCalories / big.calories).ceil() + 1;
+      await tester.runAsync(() => container
+          .read(foodLogProvider.notifier)
+          .logFood(food: big, mealSlot: MealSlot.lunch, servings: servings.toDouble()));
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField).first, 'chicken breast');
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Chicken breast').first);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('This puts you'), findsOneWidget);
+      expect(find.textContaining('over today'), findsOneWidget);
+      expect(find.text('You can still log it.', findRichText: true), findsNothing);
+      expect(find.textContaining('You can still log it'), findsOneWidget);
+
+      final before = container.read(foodLogProvider).length;
+      await tester.tap(find.text('Log food'));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+      expect(container.read(foodLogProvider).length, before + 1);
+      expect(find.textContaining('Food logged. You are'), findsOneWidget);
+    });
+
+    testWidgets('daily log marks macros that pass the target',
+        (tester) async {
+      final container = await pumpNutrition(
+          tester, _FakeSource(const OnlineLookup(OnlineStatus.notFound)));
+      final oily = bundledFoods.firstWhere((f) => f.fatG >= 10);
+      await tester.runAsync(() => container
+          .read(foodLogProvider.notifier)
+          .logFood(food: oily, mealSlot: MealSlot.lunch, servings: 12));
+      await tester.tap(find.text('Daily log'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(RegExp(r'^\+\d+ g over$')), findsWidgets);
+      expect(find.textContaining('kcal over'), findsOneWidget);
+    });
+
     testWidgets('results list ends with a "search online" option',
         (tester) async {
       await pumpNutrition(

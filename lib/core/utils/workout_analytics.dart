@@ -174,7 +174,25 @@ abstract final class WorkoutAnalytics {
     final lower = ex.defaultReps.toLowerCase();
     return ex.id == 'plank' ||
         lower.contains('sec') ||
+        lower.contains('min') ||
         RegExp(r'\d+\s*s\b').hasMatch(lower);
+  }
+
+  /// Target duration in seconds for a timed exercise ("30 sec hold" -> 30,
+  /// "20 min" -> 1200). Falls back to [fallback] when no number is present.
+  static int timedTargetSeconds(Exercise? ex, {int fallback = 30}) {
+    final text = (ex?.defaultReps ?? '').toLowerCase();
+    final n = int.tryParse(RegExp(r'\d+').firstMatch(text)?.group(0) ?? '');
+    if (n == null || n <= 0) return fallback;
+    return text.contains('min') ? n * 60 : n;
+  }
+
+  /// "20 min", "1 min 30 s" or "45 s" for a duration in seconds.
+  static String formatDuration(int seconds) {
+    if (seconds < 60) return '$seconds s';
+    final m = seconds ~/ 60;
+    final r = seconds % 60;
+    return r == 0 ? '$m min' : '$m min $r s';
   }
 
   /// Looks up the most recent finished session matching [routineId] and returns
@@ -235,11 +253,7 @@ abstract final class WorkoutAnalytics {
       final ex = exerciseById[planned.exerciseId];
       final timed = isTimedExercise(ex);
       final defaultTargetReps = timed
-          ? (int.tryParse(
-                RegExp(r'\d+').firstMatch(ex?.defaultReps ?? '30')?.group(0) ??
-                    '30',
-              ) ??
-              30)
+          ? timedTargetSeconds(ex)
           : (planned.targetRepsMax > 0
               ? planned.targetRepsMax
               : planned.targetRepsMin);

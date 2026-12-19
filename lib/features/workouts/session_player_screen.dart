@@ -452,8 +452,7 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     var search = '';
     final pool = _allExercisesById.values
         .where((e) =>
-            e.category == WorkoutCategory.gym ||
-            e.category == WorkoutCategory.home)
+            e.category.isPlannable)
         .toList();
 
     final chosen = await showModalBottomSheet<Exercise>(

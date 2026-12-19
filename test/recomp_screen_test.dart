@@ -57,7 +57,6 @@ void main() {
     expect(find.text('Skinny-fat to muscular'), findsOneWidget);
     // No goal chosen yet: no targets, training or check-in cards.
     expect(find.text('Your daily targets'), findsNothing);
-    expect(find.textContaining('Check-in:'), findsNothing);
     expect(find.text('No measurements yet.', findRichText: true), findsNothing);
   });
 
@@ -80,8 +79,23 @@ void main() {
 
     expect(find.text('Your daily targets'), findsOneWidget);
     expect(find.text('Your training plan'), findsOneWidget);
-    expect(find.textContaining('Check-in:'), findsOneWidget);
     expect(find.textContaining('Plan updated:'), findsOneWidget);
+  });
+
+  testWidgets('tapping the chosen goal again clears it', (tester) async {
+    await _pumpRecomp(tester);
+    final container = _container(tester);
+    await tester.tap(find.text('Lose fat, keep muscle'));
+    await _settle(tester);
+    expect(container.read(userProfileProvider).bodyGoal, BodyGoal.cut);
+    expect(container.read(userProfileProvider).goalType, GoalType.lose);
+
+    await tester.tap(find.text('Lose fat, keep muscle'));
+    await _settle(tester);
+    expect(container.read(userProfileProvider).bodyGoal, isNull);
+    expect(container.read(userProfileProvider).goalType, GoalType.maintain);
+    expect(find.text('Your daily targets'), findsNothing);
+    expect(find.textContaining('Goal cleared'), findsOneWidget);
   });
 
   testWidgets('cut goal lowers calories below maintenance', (tester) async {
@@ -164,15 +178,48 @@ void main() {
     await tester.tap(find.text('Skip'));
     await _settle(tester);
 
+    // Four tabs only: Progress and Recomp now live inside Profile.
+    final bar = find.byType(NavigationBar);
+    for (final label in ['Today', 'Nutrition', 'Workouts', 'Profile']) {
+      expect(find.descendant(of: bar, matching: find.text(label)), findsOneWidget);
+    }
+    for (final gone in ['Progress', 'Recomp']) {
+      expect(find.descendant(of: bar, matching: find.text(gone)), findsNothing);
+    }
+
+    // The quick-add button is a regular-size circle, not a huge square.
+    final fab = tester.widget<FloatingActionButton>(find.byType(FloatingActionButton));
+    expect(fab.shape, isA<CircleBorder>());
+    expect(tester.getSize(find.byType(FloatingActionButton)).width, lessThanOrEqualTo(60));
+
+    // Recomp is a tab inside Profile, below the app bar (never under the
+    // status bar).
+    await tester.tap(find.descendant(of: bar, matching: find.text('Profile')));
+    await _settle(tester);
     await tester.tap(find.text('Recomp'));
     await _settle(tester);
     expect(find.text('Your starting point'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Your starting point')).dy,
+        greaterThan(tester.getBottomLeft(find.text('Profile').first).dy));
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Skinny-fat to muscular'));
     await _settle(tester);
     await tester.scrollUntilVisible(
-        find.text('Eating for recomp, Kerala style'), 300);
+        find.text('Eating for recomp, Kerala style'), 300,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .last);
+    expect(tester.takeException(), isNull);
+
+    // Progress is a tab inside Profile too.
+    expect(find.text('Settings'), findsOneWidget);
+    await tester.tap(find.text('Progress'));
+    await _settle(tester);
+    expect(find.text('Weight trend'), findsOneWidget);
+    expect(find.text('Log weight'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

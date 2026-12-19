@@ -118,6 +118,9 @@ void main() {
     // Switch to Workouts tab -> verify bundled free-exercise-db exercises
     await tester.tap(find.text('Workouts'));
     await tester.pumpAndSettle();
+    expect(find.text('Start workout'), findsOneWidget);
+    await tester.tap(find.text('Exercises'));
+    await tester.pumpAndSettle();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pumpAndSettle();
     expect(find.text('Barbell Bench Press - Medium Grip'), findsOneWidget);
@@ -125,14 +128,22 @@ void main() {
     // Switch to Profile tab -> verify disclaimer & export button
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
+    // Profile holds two tabs (Settings, Progress); scroll the Settings list.
+    final settingsList = find
+        .byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
+        .first;
     await tester.scrollUntilVisible(
       find.text('Export data (JSON)'),
       200,
+      scrollable: settingsList,
     );
     expect(find.text('Export data (JSON)'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.textContaining('Fit One gives general wellness guidance, not medical advice.'),
       200,
+      scrollable: settingsList,
     );
     expect(
       find.textContaining('Fit One gives general wellness guidance, not medical advice.'),
@@ -179,10 +190,23 @@ void main() {
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
 
-    // Nutrition, Workouts, Progress, Profile
-    for (final tab in ['Nutrition', 'Workouts', 'Progress', 'Profile']) {
-      await tester.tap(find.text(tab));
+    // Bottom tabs, plus the sub-tabs inside Workouts and Profile.
+    const steps = <(String tab, String? inner)>[
+      ('Nutrition', null),
+      ('Workouts', null),
+      ('Workouts', 'Exercises'),
+      ('Workouts', 'History'),
+      ('Profile', null),
+      ('Profile', 'Progress'),
+      ('Profile', 'Recomp'),
+    ];
+    for (final (tab, inner) in steps) {
+      await tester.tap(find.text(tab).last);
       await tester.pumpAndSettle();
+      if (inner != null) {
+        await tester.tap(find.text(inner).first);
+        await tester.pumpAndSettle();
+      }
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

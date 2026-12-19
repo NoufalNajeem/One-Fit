@@ -41,6 +41,7 @@ class NutritionPlan {
     required this.deficitCapped,
     required this.under18GuardApplied,
     required this.proteinPlan,
+    this.calorieAdjustmentApplied = 0,
   });
 
   final double bmr;
@@ -53,6 +54,9 @@ class NutritionPlan {
   final bool deficitCapped;
   final bool under18GuardApplied;
   final ProteinPlan proteinPlan;
+
+  /// Weekly check-in tweak actually included in [targetCalories] (kcal).
+  final int calorieAdjustmentApplied;
 }
 
 class CompleteProteinSummary {
@@ -295,6 +299,26 @@ abstract final class HealthCalculators {
       targetCalories = tdee + profile.goalPace.kcalDelta;
     }
 
+    // Weekly check-in tweak, kept inside the same safety limits as the goal.
+    var appliedAdjustment = 0;
+    if (!under18 && profile.calorieAdjustmentKcal != 0) {
+      final before = targetCalories;
+      final wanted = before + profile.calorieAdjustmentKcal.clamp(-400, 400);
+      targetCalories = switch (effectiveGoal) {
+        GoalType.lose => wanted.clamp(
+            math.max(safetyFloor, tdee * 0.75),
+            tdee,
+          ),
+        GoalType.gain => wanted.clamp(tdee, tdee + 600),
+        GoalType.maintain => wanted.clamp(
+            math.max(safetyFloor, tdee - 400),
+            tdee + 400,
+          ),
+      }
+          .toDouble();
+      appliedAdjustment = (targetCalories - before).round();
+    }
+
     final proteinPlan = calculateProteinPlan(
       profile,
       currentYear: year,
@@ -320,6 +344,7 @@ abstract final class HealthCalculators {
       deficitCapped: deficitCapped,
       under18GuardApplied: under18 && profile.goalType != GoalType.maintain,
       proteinPlan: proteinPlan,
+      calorieAdjustmentApplied: appliedAdjustment,
     );
   }
 
@@ -555,39 +580,77 @@ abstract final class HealthCalculators {
 
   /// Suggests 2–3 protein-rich foods that help close [remainingProteinG],
   /// prioritizing Kerala foods when preferred.
+  /// How far a day's intake is past the plan. Protein is only "over" once it
+  /// passes the top of its range, since reaching the target is the goal.
+  static IntakeCheck checkIntake({
+    required double kcal,
+    required double proteinG,
+    required double carbsG,
+    required double fatG,
+    required NutritionPlan plan,
+  }) {
+    double over(double value, double limit, double tolerance) =>
+        value - limit > tolerance ? value - limit : 0;
+    return IntakeCheck(
+      kcalOver: over(kcal, plan.targetCalories, 5),
+      proteinOverMaxG: over(proteinG, plan.proteinPlan.maxGrams, 1),
+      carbsOverG: over(carbsG, plan.carbsGrams, 1),
+      fatOverG: over(fatG, plan.fatGrams, 1),
+    );
+  }
+
+  /// Everyday protein foods suggested first, in this order, each with the name
+  /// fragment of the plain variant to pick (no oily curries or fries).
+  static const List<(String family, String nameContains)> commonProteinFoods = [
+    ('egg', 'eggs, whole'),
+    ('chicken', 'chicken breast'),
+    ('whey', 'whey protein'),
+    ('paneer', 'paneer (fresh'),
+    ('soya', 'soya chunks, dry'),
+    ('tofu', 'tofu, firm'),
+    ('greek yogurt', 'greek yogurt, plain, nonfat'),
+    ('curd', 'homemade curd'),
+    ('cottage cheese', 'cottage cheese, 1%'),
+    ('tuna', 'tuna, light'),
+  ];
+
+  /// Up to [limit] simple, common protein foods that help close
+  /// [remainingProteinG]. Large gaps get the biggest, most common sources;
+  /// small gaps get foods that will not overshoot by much.
   static List<FoodItem> suggestProteinGapFoods({
     required double remainingProteinG,
     required List<FoodItem> foods,
     CuisinePreference cuisine = CuisinePreference.kerala,
+    int limit = 4,
   }) {
     if (remainingProteinG <= 1 || foods.isEmpty) return const [];
-    final candidates = foods.where((f) => f.proteinG >= 6).toList();
-    candidates.sort((a, b) {
-      final aPref = (cuisine == CuisinePreference.kerala &&
-              (a.cuisine == 'kerala' || a.category == 'Kerala'))
-          ? 1
-          : 0;
-      final bPref = (cuisine == CuisinePreference.kerala &&
-              (b.cuisine == 'kerala' || b.category == 'Kerala'))
-          ? 1
-          : 0;
-      if (aPref != bPref) return bPref.compareTo(aPref);
-      final aComplete = a.isCompleteProtein ? 1 : 0;
-      final bComplete = b.isCompleteProtein ? 1 : 0;
-      if (aComplete != bComplete) return bComplete.compareTo(aComplete);
-      return b.proteinG.compareTo(a.proteinG);
-    });
 
-    final picked = <FoodItem>[];
-    var covered = 0.0;
-    for (final item in candidates) {
-      picked.add(item);
-      covered += item.proteinG;
-      if (picked.length >= 3 || (picked.length >= 2 && covered >= remainingProteinG)) {
-        break;
-      }
+    final common = <FoodItem>[];
+    for (final (_, fragment) in commonProteinFoods) {
+      final match = foods
+          .where((f) => f.name.toLowerCase().contains(fragment))
+          .firstOrNull;
+      if (match != null && match.proteinG >= 6) common.add(match);
     }
-    return picked;
+
+    // Small gap: skip items that would overshoot it by a lot.
+    final fits = common
+        .where((f) => f.proteinG <= remainingProteinG + 10)
+        .toList();
+    final pool = fits.isNotEmpty ? fits : common;
+    if (pool.isNotEmpty) return pool.take(limit).toList();
+
+    // Fallback (catalog without the common foods): lean, non-oily protein.
+    final lean = foods
+        .where((f) =>
+            f.proteinG >= 8 &&
+            !f.supportsOilLevel &&
+            f.fatG <= f.proteinG &&
+            f.calories <= 350)
+        .toList()
+      ..sort((a, b) => (b.proteinG / (b.calories + 1))
+          .compareTo(a.proteinG / (a.calories + 1)));
+    return lean.take(limit).toList();
   }
 
   /// Selects dynamic warm-up movements and static cool-down stretches matching
@@ -626,9 +689,21 @@ abstract final class HealthCalculators {
       }
     }
 
-    final selectedCooldowns = <Exercise>[
-      ...cooldownsAll.where((e) => e.targetsAny(targetMuscles)),
-    ];
+    // One stretch per trained muscle first (so a chest + back day gets both),
+    // then top up from any other matching stretch.
+    final selectedCooldowns = <Exercise>[];
+    for (final muscle in targetMuscles) {
+      final match = cooldownsAll
+          .where((c) =>
+              c.targetsAny({muscle}) &&
+              !selectedCooldowns.any((s) => s.id == c.id))
+          .firstOrNull;
+      if (match != null) selectedCooldowns.add(match);
+    }
+    for (final c in cooldownsAll.where((e) => e.targetsAny(targetMuscles))) {
+      if (selectedCooldowns.length >= 5) break;
+      if (!selectedCooldowns.any((s) => s.id == c.id)) selectedCooldowns.add(c);
+    }
     if (selectedCooldowns.length < 3) {
       for (final c in cooldownsAll) {
         if (!selectedCooldowns.any((s) => s.id == c.id)) {
@@ -640,7 +715,7 @@ abstract final class HealthCalculators {
 
     return RoutinePhasePlan(
       warmups: selectedWarmups.take(4).toList(),
-      cooldowns: selectedCooldowns.take(4).toList(),
+      cooldowns: selectedCooldowns.take(5).toList(),
     );
   }
 }
@@ -663,5 +738,40 @@ class IdleMotionAnalyzer {
     required int thresholdMinutes,
   }) {
     return now.difference(lastActiveAt).inMinutes >= thresholdMinutes;
+  }
+}
+
+/// Result of [HealthCalculators.checkIntake]; all values are zero when the day
+/// is within the plan.
+class IntakeCheck {
+  const IntakeCheck({
+    required this.kcalOver,
+    required this.proteinOverMaxG,
+    required this.carbsOverG,
+    required this.fatOverG,
+  });
+
+  final double kcalOver;
+  final double proteinOverMaxG;
+  final double carbsOverG;
+  final double fatOverG;
+
+  bool get anyOver =>
+      kcalOver > 0 || proteinOverMaxG > 0 || carbsOverG > 0 || fatOverG > 0;
+
+  /// One plain sentence, e.g. "180 kcal and 14 g fat over today's target."
+  /// Null when nothing is over.
+  String? get message {
+    final parts = <String>[
+      if (kcalOver > 0) '${kcalOver.round()} kcal',
+      if (carbsOverG > 0) '${carbsOverG.round()} g carbs',
+      if (fatOverG > 0) '${fatOverG.round()} g fat',
+      if (proteinOverMaxG > 0) '${proteinOverMaxG.round()} g protein',
+    ];
+    if (parts.isEmpty) return null;
+    final joined = parts.length == 1
+        ? parts.first
+        : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+    return '$joined over today\'s target';
   }
 }

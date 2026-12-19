@@ -83,10 +83,14 @@ enum WorkoutCategory {
   gym('Gym'),
   home('Home / Bodyweight'),
   warmup('Warm-up'),
-  cooldown('Cool-down');
+  cooldown('Cool-down'),
+  cardio('Cardio');
 
   const WorkoutCategory(this.label);
   final String label;
+
+  /// Categories that can be added to a day plan or custom routine.
+  bool get isPlannable => this != warmup;
 }
 
 enum CuisinePreference {
@@ -165,6 +169,9 @@ class UserProfile {
     this.cuisinePreference = CuisinePreference.kerala,
     this.bodyGoal,
     this.measurementReminderEnabled = false,
+    this.goalWeightKg,
+    this.calorieAdjustmentKcal = 0,
+    this.avatarFileName,
   });
 
   final String name;
@@ -194,6 +201,16 @@ class UserProfile {
 
   /// Weekly Sunday-morning prompt to log weight and waist (opt-in).
   final bool measurementReminderEnabled;
+
+  /// Target body weight for a lose or gain goal. Null for maintenance.
+  final double? goalWeightKg;
+
+  /// Weekly check-in tweak added to the daily calorie target (kcal, -400..+400).
+  /// Reset to 0 whenever the goal changes.
+  final int calorieAdjustmentKcal;
+
+  /// File name of the profile picture in the private profile folder.
+  final String? avatarFileName;
 
   int ageAtYear(int year) => (year - birthYear).clamp(13, 100);
   int get age => ageAtYear(DateTime.now().year);
@@ -236,6 +253,11 @@ class UserProfile {
     BodyGoal? bodyGoal,
     bool clearBodyGoal = false,
     bool? measurementReminderEnabled,
+    double? goalWeightKg,
+    bool clearGoalWeight = false,
+    int? calorieAdjustmentKcal,
+    String? avatarFileName,
+    bool clearAvatar = false,
   }) {
     return UserProfile(
       name: name ?? this.name,
@@ -263,6 +285,9 @@ class UserProfile {
       bodyGoal: clearBodyGoal ? null : (bodyGoal ?? this.bodyGoal),
       measurementReminderEnabled:
           measurementReminderEnabled ?? this.measurementReminderEnabled,
+      goalWeightKg: clearGoalWeight ? null : (goalWeightKg ?? this.goalWeightKg),
+      calorieAdjustmentKcal: calorieAdjustmentKcal ?? this.calorieAdjustmentKcal,
+      avatarFileName: clearAvatar ? null : (avatarFileName ?? this.avatarFileName),
     );
   }
 
@@ -290,6 +315,9 @@ class UserProfile {
         'cuisinePreference': cuisinePreference.name,
         'bodyGoal': bodyGoal?.name,
         'measurementReminderEnabled': measurementReminderEnabled,
+        'goalWeightKg': goalWeightKg,
+        'calorieAdjustmentKcal': calorieAdjustmentKcal,
+        'avatarFileName': avatarFileName,
       };
 
   factory UserProfile.fromMap(Map<dynamic, dynamic> map, {int? currentYear}) {
@@ -356,6 +384,10 @@ class UserProfile {
           .firstOrNull,
       measurementReminderEnabled:
           (map['measurementReminderEnabled'] as bool?) ?? false,
+      goalWeightKg: (map['goalWeightKg'] as num?)?.toDouble(),
+      calorieAdjustmentKcal:
+          (map['calorieAdjustmentKcal'] as num?)?.toInt() ?? 0,
+      avatarFileName: map['avatarFileName'] as String?,
     );
   }
 }

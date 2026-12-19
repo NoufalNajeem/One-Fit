@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -10,8 +12,10 @@ import '../../core/services/sensor_health_service.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/goal_weight.dart';
 import '../../core/utils/health_calculators.dart';
 import '../../core/utils/unit_converter.dart';
+import '../../core/widgets/value_adjuster.dart';
 
 /// 6-step onboarding flow following `fit-one-fitness-ux` §1.
 /// Skippable starting from step 3; sensible defaults pre-filled throughout.
@@ -34,6 +38,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   UnitSystem _units = UnitSystem.metric;
   GoalType _goalType = GoalType.maintain;
   GoalPace _goalPace = GoalPace.moderate;
+  double? _goalWeightKg;
   ActivityLevel _activityLevel = ActivityLevel.moderate;
   CuisinePreference _cuisinePreference = CuisinePreference.kerala;
 
@@ -57,6 +62,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _units = initial.unitSystem;
     _goalType = initial.goalType;
     _goalPace = initial.goalPace;
+    _goalWeightKg = initial.goalWeightKg;
     _activityLevel = initial.activityLevel;
     _cuisinePreference = initial.cuisinePreference;
   }
@@ -79,6 +85,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         activityLevel: _activityLevel,
         goalType: _goalType,
         goalPace: _goalPace,
+        goalWeightKg: _effectiveGoalWeight,
         unitSystem: _units,
         cuisinePreference: _cuisinePreference,
         healthSyncEnabled: _healthGranted,
@@ -229,7 +236,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: SizedBox(
                       width: double.infinity,
                       child: FilledButton(
-                        onPressed: _next,
+                        onPressed: (_step == 2 && !_goalCheck.isValid) ? null : _next,
                         child: Text(
                           _step == _totalSteps - 1 ? 'Start' : 'Next',
                         ),
@@ -345,54 +352,60 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Birth year', style: text.titleMedium),
-                    Text('$_birthYear ($age yrs)', style: text.titleMedium),
-                  ],
-                ),
-                Slider(
+                ValueAdjuster(
+                  label: 'Birth year',
                   value: _birthYear.toDouble(),
                   min: minBirthYear.toDouble(),
                   max: maxBirthYear.toDouble(),
-                  divisions: maxBirthYear - minBirthYear,
+                  step: 1,
+                  valueText: '$_birthYear ($age yrs)',
+                  inputText: '$_birthYear',
+                  inputSuffix: '',
+                  decimalInput: false,
+                  parseInput: (t) => double.tryParse(t.trim()),
                   onChanged: (v) => setState(() => _birthYear = v.round()),
                 ),
                 const SizedBox(height: Gap.xs),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Height', style: text.titleMedium),
-                    Text(
-                      UnitConverter.formatHeight(_heightCm, _units),
-                      style: text.titleMedium,
-                    ),
-                  ],
-                ),
-                Slider(
+                ValueAdjuster(
+                  label: 'Height',
                   value: _heightCm,
                   min: HealthCalculators.minHeightCm,
                   max: HealthCalculators.maxHeightCm,
-                  divisions: 150,
+                  step: _units == UnitSystem.metric ? 1 : 2.54,
+                  valueText: UnitConverter.formatHeight(_heightCm, _units),
+                  inputText: _units == UnitSystem.metric
+                      ? _heightCm.round().toString()
+                      : (_heightCm / 2.54).round().toString(),
+                  inputSuffix: _units == UnitSystem.metric ? 'cm' : 'in',
+                  decimalInput: false,
+                  parseInput: (t) {
+                    final n = double.tryParse(t.trim().replaceAll(',', '.'));
+                    if (n == null) return null;
+                    return _units == UnitSystem.metric ? n : n * 2.54;
+                  },
                   onChanged: (v) => setState(() => _heightCm = v),
                 ),
                 const SizedBox(height: Gap.xs),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Weight', style: text.titleMedium),
-                    Text(
-                      UnitConverter.formatWeight(_weightKg, _units),
-                      style: text.titleMedium,
-                    ),
-                  ],
-                ),
-                Slider(
+                ValueAdjuster(
+                  label: 'Weight',
                   value: _weightKg,
                   min: HealthCalculators.minWeightKg,
                   max: HealthCalculators.maxWeightKg,
-                  divisions: 270,
+                  step: _units == UnitSystem.metric
+                      ? 0.5
+                      : UnitConverter.lbToKg(1),
+                  valueText: UnitConverter.formatWeight(_weightKg, _units),
+                  inputText: _units == UnitSystem.metric
+                      ? _weightKg.toStringAsFixed(1)
+                      : UnitConverter.kgToLb(_weightKg).toStringAsFixed(1),
+                  inputSuffix: _units == UnitSystem.metric ? 'kg' : 'lb',
+                  parseInput: (t) {
+                    final n = double.tryParse(t.trim().replaceAll(',', '.'));
+                    if (n == null) return null;
+                    return _units == UnitSystem.metric
+                        ? n
+                        : UnitConverter.lbToKg(n);
+                  },
                   onChanged: (v) => setState(() => _weightKg = v),
                 ),
               ],
@@ -429,7 +442,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             child: Card(
               child: InkWell(
                 borderRadius: Radii.cardBorder,
-                onTap: () => setState(() => _goalType = goal),
+                onTap: () => setState(() {
+                  _goalType = goal;
+                  _goalWeightKg = GoalWeight.suggest(
+                    goal: goal,
+                    weightKg: _weightKg,
+                    heightCm: _heightCm,
+                  );
+                }),
                 child: Padding(
                   padding: Insets.card,
                   child: Row(
@@ -474,6 +494,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               );
             }).toList(),
           ),
+          const SizedBox(height: Gap.md),
+          _buildGoalWeight(context),
         ],
         const SizedBox(height: Gap.lg),
         Container(
@@ -517,6 +539,107 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  /// The chosen goal weight, or a sensible default if none was set yet.
+  double? get _effectiveGoalWeight => _goalType == GoalType.maintain
+      ? null
+      : (_goalWeightKg ??
+          GoalWeight.suggest(
+            goal: _goalType,
+            weightKg: _weightKg,
+            heightCm: _heightCm,
+          ));
+
+  GoalWeightCheck get _goalCheck {
+    final goal = _effectiveGoalWeight;
+    if (_goalType == GoalType.maintain || goal == null) {
+      return const GoalWeightCheck();
+    }
+    return GoalWeight.check(
+      goal: _goalType,
+      currentKg: _weightKg,
+      goalKg: goal,
+      heightCm: _heightCm,
+    );
+  }
+
+  Widget _buildGoalWeight(BuildContext context) {
+    final text = context.text;
+    final fit = context.fit;
+    final colors = context.colors;
+    final goalKg = _goalWeightKg ??
+        GoalWeight.suggest(
+          goal: _goalType,
+          weightKg: _weightKg,
+          heightCm: _heightCm,
+        ) ??
+        _weightKg;
+    final check = _goalCheck;
+    final weeks = GoalWeight.weeksToGoal(
+      goal: _goalType,
+      currentKg: _weightKg,
+      goalKg: goalKg,
+      pace: _goalPace,
+    );
+    final lose = _goalType == GoalType.lose;
+    final min = lose
+        ? math.max(HealthCalculators.minWeightKg, GoalWeight.minHealthyKg(_heightCm) - 5)
+        : math.min(_weightKg + 0.5, HealthCalculators.maxWeightKg);
+    final max = lose
+        ? math.max(min + 0.5, _weightKg - 0.5)
+        : HealthCalculators.maxWeightKg;
+
+    return Card(
+      child: Padding(
+        padding: Insets.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ValueAdjuster(
+              label: 'Goal weight',
+              value: goalKg.clamp(min, max).toDouble(),
+              min: min,
+              max: max,
+              step: _units == UnitSystem.metric ? 0.5 : UnitConverter.lbToKg(1),
+              valueText: UnitConverter.formatWeight(goalKg, _units),
+              inputText: _units == UnitSystem.metric
+                  ? goalKg.toStringAsFixed(1)
+                  : UnitConverter.kgToLb(goalKg).toStringAsFixed(1),
+              inputSuffix: _units == UnitSystem.metric ? 'kg' : 'lb',
+              parseInput: (t) {
+                final n = double.tryParse(t.trim().replaceAll(',', '.'));
+                if (n == null) return null;
+                return _units == UnitSystem.metric ? n : UnitConverter.lbToKg(n);
+              },
+              onChanged: (v) => setState(() => _goalWeightKg = v),
+            ),
+            if (check.error != null)
+              Text(check.error!,
+                  style: text.bodyMedium?.copyWith(color: colors.error))
+            else ...[
+              if (weeks != null)
+                Text(
+                  'About $weeks weeks at this pace, around '
+                  '${DateFormat.yMMM().format(DateTime.now().add(Duration(days: weeks * 7)))}.',
+                  style: text.bodyMedium,
+                ),
+              if (check.warning != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: Gap.xxs),
+                  child: Text(check.warning!,
+                      style: text.bodyMedium?.copyWith(color: fit.warning)),
+                ),
+            ],
+            const SizedBox(height: Gap.xxs),
+            Text(
+              'Your calories and protein are re-checked every time you log a new weight.',
+              style: text.labelSmall,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -683,6 +806,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               'P ${plan.proteinGrams.round()} g, C ${plan.carbsGrams.round()} g, F ${plan.fatGrams.round()} g',
           onEdit: () => _goToStep(2),
         ),
+        if (_effectiveGoalWeight != null) ...[
+          const SizedBox(height: Gap.sm),
+          _SummaryRowCard(
+            icon: LucideIcons.scale,
+            color: fit.accentText,
+            title: 'Goal weight',
+            value: UnitConverter.formatWeight(_effectiveGoalWeight!, _units),
+            subtitle: 'From ${UnitConverter.formatWeight(_weightKg, _units)} now',
+            onEdit: () => _goToStep(2),
+          ),
+        ],
         const SizedBox(height: Gap.sm),
         _SummaryRowCard(
           icon: LucideIcons.droplets,

@@ -270,3 +270,49 @@ Open follow-ups (not built):
 - [x] **O4. Tests:** `test/online_food_test.dart` (parsers, fake HTTP client, composite source, Nutrition tab flow). Found and fixed a real bug: the "Try again" button called `setState` with a closure returning a Future.
 - [ ] **O5. Verify on a device:** camera permission prompt, scanning a real pack, airplane-mode behaviour. The live camera path can't be tested in CI.
 - [ ] **O6. Before a public release:** add a short privacy policy stating that barcodes and search text are sent to Open Food Facts (and USDA if enabled), credit Open Food Facts (ODbL) in the app, and fill in the Play Store data-safety form. iOS needs `mobile_scanner`'s minimum iOS version checked in `ios/Podfile` (not buildable on this Linux machine).
+
+---
+
+# Round 8: feedback from first phone test (2026-12-19, built by reviewer)
+
+Owner tested v1.0.0 on a real Android phone ("everything working good") and sent 9 suggestions. All done in v1.0.1 (build 2):
+
+- [x] **1. Cleaner UI.** Workouts rebuilt: one **Start workout** button in the app bar, three plain tabs (Plan, Exercises, History), one wrapping row of library chips, muscle chips with counts, one "Level" menu. A fresh install shows a single "Set up your week" card instead of seven "Rest day" cards. Today greets by first name. Recomp's title no longer sits under the status bar.
+- [x] **2. Quick-add button** is now a regular 56 dp circle (was a 96 dp rounded square).
+- [x] **3. Protein suggestions** use everyday foods in a fixed order (egg, chicken breast, whey, paneer, soya chunks, tofu, Greek yogurt, curd, cottage cheese, tuna), never oily curries or fries. Added plain "Soya chunks, dry". Fallback: lean, non-oily, <=350 kcal foods.
+- [x] **4. Start workout** sits where the "+" was, spelled out. "New routine" and "Starter splits" moved to the Plan tab.
+- [x] **5. Exercise library 54 -> 398** (`tool/build_exercise_library.py`, public-domain free-exercise-db): 198 gym (all body parts), 48 home, 14 cardio, 10 warm-ups, 128 stretches, 24 advanced. Separate Cardio, Warm-up and Stretch chips. The cool-down in a session now gives one stretch per muscle trained (up to 5). The hand-written warm-ups and stretches got photos. Cardio can be planned; durations in minutes convert to seconds. Existing ids untouched, so saved plans and history still work.
+- [x] **6. Tap again to clear:** muscle chips, level menu, food category chips, Learn filter and the Recomp goal now all toggle off on a second tap.
+- [x] **7. "Advanced" showed nothing** because no exercise was marked advanced. Fixed with data (24 advanced), counts next to each chip/level, and an empty state with "Clear filters".
+- [x] **8. Over-limit logging:** macro rings turn amber with "+N g over" (protein only past the top of its range); the log sheet warns before logging ("This puts you 180 kcal and 14 g fat over today's target. You can still log it."), and a short note follows after. Never blocks, never red.
+- [x] **9. Progress moved into Profile** as a second tab (Settings | Progress). Bottom bar is back to 5 tabs.
+
+Tests: 135 passing (new: exercise library integrity, Workouts screen, over-limit checks, protein suggestions, tap-to-clear, 5-tab shell, Progress in Profile).
+
+Open / worth deciding:
+- [ ] Cardio sessions log "seconds"; a minutes display in the session player would be nicer.
+- [ ] Some stretches in the dataset are dynamic movements (e.g. Arm Circles). Fine for now; could be moved to Warm-up.
+- [ ] Today screen is still dense (rings, 4 tiles, protein card, workout card). Candidate for a second clean-up once the owner says which parts feel busy.
+
+---
+
+# Round 9: feedback batch 2 (2026-12-19, built by reviewer, v1.0.2+3)
+
+Owner's 11 requests, all done except the icon, which waits for the owner's choice (A, B or C, previews were shown):
+
+- [x] **1. Type or tap values.** New `ValueAdjuster` (slider + - / + buttons + tap the value to type). Used for birth year, height, weight and goal weight in setup. Metric steps 1 cm / 0.5 kg; imperial 1 in / 1 lb. Typed values are clamped to the allowed range.
+- [x] **2. Diet follows the goal week by week.** Logging a weight already re-runs BMR, calories, protein and water. Added: a **weekly check-in for everyone** (Progress tab) that compares 4 weeks of weight/waist/strength with the goal and offers "Eat N kcal more/less a day". Applying it stores `calorieAdjustmentKcal` (clamped +/-400) which `buildNutritionPlan` applies inside the same safety limits (deficit <= 25%, BMR/sex floor, never above maintenance on a cut or below it on a bulk, ignored under 18). Changing the goal resets the tweak.
+- [x] **3. Goal weight at setup** (lose/gain): suggested default, live checks (wrong direction is blocked, BMI under 18.5 is blocked, warnings for very long journeys or gaining into overweight), "about N weeks" timeline, shown on the summary. Progress tab has a Goal weight card (progress bar, change, and "Maintain this weight" when reached). `lib/core/utils/goal_weight.dart`.
+- [x] **4. Recomp overlapping the status bar:** fixed (SafeArea), and now moot because Recomp sits inside Profile under the app bar. A test checks it is below the Profile title.
+- [x] **5. Recomp moved into Profile.** Bottom bar is now 4 tabs (Today, Nutrition, Workouts, Profile). Profile = header (picture, name, age/height/weight, kcal) + tabs Settings | Progress | Recomp.
+- [x] **6. Cleaner and simpler:** one header on Profile, three plain tabs, no duplicate check-in cards, fewer controls per screen.
+- [x] **7. Food quantity:** the log sheet now has a number control ("3 eggs", "1.5 cups", "2 pieces") derived from the serving label, quick 1/2, 1, 1.5, 2, 3 chips, and a typed weight in grams; all three stay in sync. `lib/core/utils/food_quantity.dart`. Egg label fixed to "2 large eggs (100 g)".
+- [x] **8. Exercise library 398 -> 867** (every usable exercise in free-exercise-db except strongman): 614 gym, 101 home, 14 cardio, 10 warm-up, 128 stretch, 41 advanced. `python3 -I tool/build_exercise_library.py <exercises.json> --all`.
+- [x] **9. Credit line** at the bottom of Settings: "Fit One v1.0.2 / Created by Noufal Najeem / (c) 2026 Noufal Najeem. All rights reserved." plus data credits. Version lives in `lib/core/app_info.dart`; a test fails if it drifts from pubspec.
+- [x] **10. Profile picture:** tap the avatar for camera, gallery or remove. Stored privately on the phone, only the latest kept, removed by Delete all data.
+- [ ] **11. App icon:** three options drawn (A dumbbell, B flame + pulse, C rings + dumbbell) in `/tmp/.../icons`. Not applied: waiting for the owner's pick. Then add `flutter_launcher_icons`, generate the Android adaptive icon and iOS set.
+
+Bugs found by the new tests and fixed: text controllers disposed while a dialog/sheet was still animating closed (type-a-value dialog and food log sheet), "Delete all data" crashing when a photo folder was unavailable, the date provider's lifecycle listener not guarded.
+
+## RELEASE BLOCKER: exercise photos
+The exercise TEXT in free-exercise-db is public domain (Unlicense). The PHOTOS are not: the dataset README says "Do not assume they are public domain; review copyright ownership before using them in commercial or public-facing projects". Fine for the owner's own phone. **Before any Play Store / public release**, either get permission from the photo owners, replace them with your own or licensed images, or ship text-only with `--no-images` (the app falls back to an icon). Applies to the original 70 images too.

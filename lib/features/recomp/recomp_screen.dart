@@ -30,61 +30,65 @@ class RecompScreen extends ConsumerWidget {
     final profile = ref.watch(userProfileProvider);
     final measurements = ref.watch(bodyMeasurementsProvider);
     final latest = RecompCalculator.latestMerged(measurements);
-    final assessment =
-        RecompCalculator.assess(profile: profile, measurement: latest);
+    final assessment = RecompCalculator.assess(
+      profile: profile,
+      measurement: latest,
+    );
     final under18 = profile.age < 18;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, 120),
-      children: [
-        Text('Recomp', style: text.headlineMedium),
-        const SizedBox(height: Gap.xxs),
-        Text(
-          'Lose fat and build or keep muscle at the same time.',
-          style: text.bodyMedium,
-        ),
-        const SizedBox(height: Gap.md),
-        if (under18) ...[
-          const _InfoCard(
-            icon: LucideIcons.heartPulse,
-            title: 'Fat-loss and bulking plans are for 18 and over',
-            body: 'While you are still growing, eat enough, train with good '
-                'form and build strength. Your calorie target stays at '
-                'maintenance.',
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, 120),
+        children: [
+          Text(
+            'Lose fat and build or keep muscle at the same time. Your weekly '
+            'check-in is in the Progress tab.',
+            style: text.bodyMedium,
           ),
           const SizedBox(height: Gap.md),
+          if (under18) ...[
+            const _InfoCard(
+              icon: LucideIcons.heartPulse,
+              title: 'Fat-loss and bulking plans are for 18 and over',
+              body:
+                  'While you are still growing, eat enough, train with good '
+                  'form and build strength. Your calorie target stays at '
+                  'maintenance.',
+            ),
+            const SizedBox(height: Gap.md),
+          ],
+          _AssessmentCard(assessment: assessment, profile: profile),
+          const SizedBox(height: Gap.md),
+          _GoalSelector(
+            profile: profile,
+            assessment: assessment,
+            enabled: !under18,
+          ),
+          if (profile.bodyGoal != null) ...[
+            const SizedBox(height: Gap.md),
+            _TargetsCard(goal: profile.bodyGoal!),
+            const SizedBox(height: Gap.md),
+            _TrainingCard(goal: profile.bodyGoal!),
+          ],
+          const SizedBox(height: Gap.md),
+          _MeasurementsCard(measurements: measurements, profile: profile),
+          const SizedBox(height: Gap.md),
+          const _PhotosCard(),
+          const SizedBox(height: Gap.md),
+          const _KeralaEatingCard(),
+          const SizedBox(height: Gap.md),
+          const _InfoCard(
+            icon: LucideIcons.heartPulse,
+            title: 'General guidance, not medical advice',
+            body:
+                'Body-fat numbers from a tape are estimates (about 3-4 points '
+                'either way) and are best used to watch your trend. If you have '
+                'diabetes, high blood pressure or a heart condition, check your '
+                'diet and exercise plan with your doctor first.',
+          ),
         ],
-        _AssessmentCard(assessment: assessment, profile: profile),
-        const SizedBox(height: Gap.md),
-        _GoalSelector(
-          profile: profile,
-          assessment: assessment,
-          enabled: !under18,
-        ),
-        if (profile.bodyGoal != null) ...[
-          const SizedBox(height: Gap.md),
-          _TargetsCard(goal: profile.bodyGoal!),
-          const SizedBox(height: Gap.md),
-          _TrainingCard(goal: profile.bodyGoal!),
-          const SizedBox(height: Gap.md),
-          _CheckInCard(goal: profile.bodyGoal!),
-        ],
-        const SizedBox(height: Gap.md),
-        _MeasurementsCard(measurements: measurements, profile: profile),
-        const SizedBox(height: Gap.md),
-        const _PhotosCard(),
-        const SizedBox(height: Gap.md),
-        const _KeralaEatingCard(),
-        const SizedBox(height: Gap.md),
-        const _InfoCard(
-          icon: LucideIcons.heartPulse,
-          title: 'General guidance, not medical advice',
-          body: 'Body-fat numbers from a tape are estimates (about 3-4 points '
-              'either way) and are best used to watch your trend. If you have '
-              'diabetes, high blood pressure or a heart condition, check your '
-              'diet and exercise plan with your doctor first.',
-        ),
-      ],
+      ),
     );
   }
 }
@@ -219,7 +223,28 @@ class _GoalSelector extends ConsumerWidget {
   final BodyAssessment assessment;
   final bool enabled;
 
-  Future<void> _choose(BuildContext context, WidgetRef ref, BodyGoal goal) async {
+  Future<void> _choose(
+    BuildContext context,
+    WidgetRef ref,
+    BodyGoal goal,
+  ) async {
+    // Tapping the chosen goal again clears it.
+    if (profile.bodyGoal == goal) {
+      await ref
+          .read(userProfileProvider.notifier)
+          .updateProfile(
+            profile.copyWith(clearBodyGoal: true, goalType: GoalType.maintain),
+          );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Goal cleared. Targets are back to maintenance.'),
+          ),
+        );
+      return;
+    }
     final updated = RecompCalculator.applyGoalToProfile(profile, goal);
     await ref.read(userProfileProvider.notifier).updateProfile(updated);
     if (!context.mounted) return;
@@ -249,15 +274,15 @@ class _GoalSelector extends ConsumerWidget {
           _GoalTile(
             goal: goal,
             selected: profile.bodyGoal == goal,
-            suggested: assessment.shape != null &&
-                assessment.recommendedGoal == goal,
+            suggested:
+                assessment.shape != null && assessment.recommendedGoal == goal,
             enabled: enabled,
             onTap: () => _choose(context, ref, goal),
           ),
           const SizedBox(height: Gap.xs),
         ],
         Text(
-          'Choosing a goal sets your calorie and protein targets everywhere in the app.',
+          'Choosing a goal sets your calorie and protein targets everywhere in the app. Tap it again to clear.',
           style: text.labelSmall,
         ),
       ],
@@ -290,7 +315,8 @@ class _GoalTile extends StatelessWidget {
       button: true,
       selected: selected,
       enabled: enabled,
-      label: '${goal.label}. ${goal.subtitle}'
+      label:
+          '${goal.label}. ${goal.subtitle}'
           '${suggested ? '. Suggested for you' : ''}',
       child: ExcludeSemantics(
         child: Card(
@@ -324,8 +350,9 @@ class _GoalTile extends StatelessWidget {
                           const SizedBox(height: Gap.xs),
                           Text(
                             'Suggested for you',
-                            style: text.labelLarge
-                                ?.copyWith(color: fit.accentText),
+                            style: text.labelLarge?.copyWith(
+                              color: fit.accentText,
+                            ),
                           ),
                         ],
                       ],
@@ -496,8 +523,15 @@ class _TrainingCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: Gap.sm),
-            _Line(label: 'Lift', value: '${advice.sessionsPerWeek} days a week: ${advice.splitName}'),
-            _Line(label: 'Volume', value: '${advice.setsPerMuscleWeek} per muscle each week'),
+            _Line(
+              label: 'Lift',
+              value:
+                  '${advice.sessionsPerWeek} days a week: ${advice.splitName}',
+            ),
+            _Line(
+              label: 'Volume',
+              value: '${advice.setsPerMuscleWeek} per muscle each week',
+            ),
             _Line(label: 'Reps', value: advice.repRange),
             const SizedBox(height: Gap.sm),
             for (final tip in advice.tips)
@@ -508,7 +542,11 @@ class _TrainingCard extends ConsumerWidget {
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(top: 6, right: Gap.xs),
-                      child: Icon(LucideIcons.check, size: 14, color: fit.steps),
+                      child: Icon(
+                        LucideIcons.check,
+                        size: 14,
+                        color: fit.steps,
+                      ),
                     ),
                     Expanded(child: Text(tip, style: text.bodyMedium)),
                   ],
@@ -566,102 +604,6 @@ class _Line extends StatelessWidget {
 }
 
 // -----------------------------------------------------------------------------
-// Weekly check-in
-// -----------------------------------------------------------------------------
-
-class _CheckInCard extends ConsumerWidget {
-  const _CheckInCard({required this.goal});
-
-  final BodyGoal goal;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final text = context.text;
-    final colors = context.colors;
-    final fit = context.fit;
-    final profile = ref.watch(userProfileProvider);
-    final result = RecompCalculator.evaluateCheckIn(
-      goal: goal,
-      weights: ref.watch(weightEntriesProvider),
-      measurements: ref.watch(bodyMeasurementsProvider),
-      sessions: ref.watch(workoutSessionsProvider),
-      now: DateTime.now(),
-      currentWeightKg: profile.weightKg,
-    );
-
-    final (IconData icon, Color color) = switch (result.verdict) {
-      CheckInVerdict.onTrack ||
-      CheckInVerdict.recompWorking =>
-        (LucideIcons.circleCheck, fit.success),
-      CheckInVerdict.tooFast => (LucideIcons.trendingDown, fit.warning),
-      CheckInVerdict.stalled => (LucideIcons.clock, fit.warning),
-      CheckInVerdict.wrongDirection => (LucideIcons.refreshCw, colors.error),
-      CheckInVerdict.needMoreData => (LucideIcons.clock, colors.onSurfaceVariant),
-    };
-
-    final rows = <(String, String)>[
-      if (result.weightChangePctPerWeek != null)
-        (
-          'Weight',
-          '${_signed(result.weightChangePctPerWeek!, 2)}% a week',
-        ),
-      if (result.waistChangeCm != null)
-        ('Waist', '${_signed(result.waistChangeCm!, 1)} cm in 4 weeks'),
-      if (result.strengthChangePct != null)
-        ('Strength', '${_signed(result.strengthChangePct!, 1)}% in 4 weeks'),
-    ];
-
-    return Card(
-      child: Padding(
-        padding: Insets.card,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: color, size: 20),
-                const SizedBox(width: Gap.xs),
-                Expanded(
-                  child: Text(
-                    'Check-in: ${result.verdict.label}',
-                    style: text.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: Gap.xs),
-            Text(result.message, style: text.bodyMedium),
-            if (rows.isNotEmpty) ...[
-              const SizedBox(height: Gap.sm),
-              for (final r in rows) _Line(label: r.$1, value: r.$2),
-            ],
-            if (result.calorieAdjustment != 0) ...[
-              const SizedBox(height: Gap.xs),
-              Text(
-                result.calorieAdjustment > 0
-                    ? 'Suggestion: eat about ${result.calorieAdjustment} kcal more a day.'
-                    : 'Suggestion: eat about ${-result.calorieAdjustment} kcal less a day.',
-                style: text.labelLarge?.copyWith(color: fit.accentText),
-              ),
-            ],
-            const SizedBox(height: Gap.xs),
-            Text(
-              'Based on the last 4 weeks of weigh-ins, waist and lifting.',
-              style: text.labelSmall,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static String _signed(double v, int digits) {
-    final s = v.toStringAsFixed(digits);
-    return v > 0 ? '+$s' : s;
-  }
-}
-
-// -----------------------------------------------------------------------------
 // Measurements chart
 // -----------------------------------------------------------------------------
 
@@ -678,8 +620,9 @@ class _MeasurementsCard extends ConsumerWidget {
     final fit = context.fit;
 
     final points = measurements.where((m) => m.waistCm != null).toList();
-    final recent =
-        points.length > 12 ? points.sublist(points.length - 12) : points;
+    final recent = points.length > 12
+        ? points.sublist(points.length - 12)
+        : points;
 
     return Card(
       child: Padding(
@@ -703,8 +646,8 @@ class _MeasurementsCard extends ConsumerWidget {
               Text(
                 recent.isEmpty
                     ? 'No measurements yet. Log your waist once a week to see '
-                        'your trend. The waist shrinking while your lifts go '
-                        'up is the best sign of recomposition.'
+                          'your trend. The waist shrinking while your lifts go '
+                          'up is the best sign of recomposition.'
                     : 'Log your waist again next week to start the trend.',
                 style: text.bodyMedium,
               )
@@ -716,16 +659,16 @@ class _MeasurementsCard extends ConsumerWidget {
                       'Waist from ${recent.first.waistCm!.toStringAsFixed(1)} '
                       'to ${recent.last.waistCm!.toStringAsFixed(1)} centimetres',
                   child: ExcludeSemantics(
-                    child: RepaintBoundary(
-                      child: _WaistChart(entries: recent),
-                    ),
+                    child: RepaintBoundary(child: _WaistChart(entries: recent)),
                   ),
                 ),
               ),
               const SizedBox(height: Gap.xs),
               Text(
                 'Waist-to-height under 0.5 is the healthy target.',
-                style: text.labelSmall?.copyWith(color: colors.onSurfaceVariant),
+                style: text.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
             const SizedBox(height: Gap.xs),
@@ -738,7 +681,9 @@ class _MeasurementsCard extends ConsumerWidget {
                 if (v) {
                   await NotificationService.instance.requestPermissions();
                 }
-                await ref.read(userProfileProvider.notifier).updateProfile(
+                await ref
+                    .read(userProfileProvider.notifier)
+                    .updateProfile(
                       profile.copyWith(measurementReminderEnabled: v),
                     );
               },
@@ -778,7 +723,9 @@ class _PhotosCard extends ConsumerWidget {
               children: [
                 Icon(LucideIcons.sparkles, color: fit.accentText, size: 20),
                 const SizedBox(width: Gap.xs),
-                Expanded(child: Text('Progress photos', style: text.titleMedium)),
+                Expanded(
+                  child: Text('Progress photos', style: text.titleMedium),
+                ),
                 Text(
                   photos.isEmpty ? '' : '${photos.length} saved',
                   style: text.labelSmall,
@@ -789,8 +736,8 @@ class _PhotosCard extends ConsumerWidget {
             Text(
               photos.isEmpty
                   ? 'Recomposition shows in the mirror before the scale. Take '
-                      'front, side and back photos every 2 to 4 weeks. They '
-                      'stay on this phone.'
+                        'front, side and back photos every 2 to 4 weeks. They '
+                        'stay on this phone.'
                   : 'Latest photo from each angle.',
               style: text.bodyMedium,
             ),
@@ -818,9 +765,8 @@ class _PhotosCard extends ConsumerWidget {
                               fit: BoxFit.cover,
                               cacheWidth: 300,
                               gaplessPlayback: true,
-                              errorBuilder: (_, _, _) => Container(
-                                color: colors.surfaceContainerHigh,
-                              ),
+                              errorBuilder: (_, _, _) =>
+                                  Container(color: colors.surfaceContainerHigh),
                             );
                           }(),
                         ),
@@ -894,9 +840,12 @@ class _WaistChart extends StatelessWidget {
           ),
         ),
         titlesData: FlTitlesData(
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          rightTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
@@ -911,7 +860,9 @@ class _WaistChart extends StatelessWidget {
               interval: math.max(1, (entries.length / 4).ceilToDouble()),
               getTitlesWidget: (v, _) {
                 final i = v.toInt();
-                if (i < 0 || i >= entries.length) return const SizedBox.shrink();
+                if (i < 0 || i >= entries.length) {
+                  return const SizedBox.shrink();
+                }
                 final dt = DateTime.tryParse(entries[i].dateKey);
                 return Padding(
                   padding: const EdgeInsets.only(top: Gap.xxs),
@@ -975,8 +926,10 @@ class _KeralaEatingCard extends StatelessWidget {
                 Icon(LucideIcons.utensils, color: fit.protein, size: 20),
                 const SizedBox(width: Gap.xs),
                 Expanded(
-                  child: Text('Eating for recomp, Kerala style',
-                      style: text.titleMedium),
+                  child: Text(
+                    'Eating for recomp, Kerala style',
+                    style: text.titleMedium,
+                  ),
                 ),
               ],
             ),
@@ -989,7 +942,11 @@ class _KeralaEatingCard extends StatelessWidget {
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(top: 6, right: Gap.xs),
-                      child: Icon(LucideIcons.check, size: 14, color: fit.steps),
+                      child: Icon(
+                        LucideIcons.check,
+                        size: 14,
+                        color: fit.steps,
+                      ),
                     ),
                     Expanded(child: Text(p, style: text.bodyMedium)),
                   ],
@@ -1003,7 +960,11 @@ class _KeralaEatingCard extends StatelessWidget {
 }
 
 class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.icon, required this.title, required this.body});
+  const _InfoCard({
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
 
   final IconData icon;
   final String title;
