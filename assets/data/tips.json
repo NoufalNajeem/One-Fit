@@ -1,0 +1,236 @@
+[
+  {
+    "id": "tip_l1",
+    "goal": "lose",
+    "contextTag": "kerala",
+    "text": "Fill half your lunch plate with cabbage or beans thoran and avial before scooping rice so you stay satisfied on fewer calories."
+  },
+  {
+    "id": "tip_l2",
+    "goal": "lose",
+    "contextTag": "kerala",
+    "text": "Swap flaky parotta for whole-wheat chapati or steamed rice puttu on busy weeknights—each swap easily saves 120–160 kcal."
+  },
+  {
+    "id": "tip_l3",
+    "goal": "lose",
+    "contextTag": "kerala",
+    "text": "Measure coconut oil with a teaspoon instead of free-pouring from the bottle; 1 extra tablespoon quietly adds 120 kcal."
+  },
+  {
+    "id": "tip_l4",
+    "goal": "lose",
+    "contextTag": "kerala",
+    "text": "Choose kudampuli meen curry over shallow-fried meen varuthathu most days—you keep all the fish protein with half the oil."
+  },
+  {
+    "id": "tip_l5",
+    "goal": "lose",
+    "contextTag": "kerala",
+    "text": "Try cool spiced moru (sambharam) in the afternoon instead of sweet milk chaya when you want something refreshing."
+  },
+  {
+    "id": "tip_l6",
+    "goal": "lose",
+    "contextTag": "kerala",
+    "text": "Enjoy banana chips and payasam guilt-free on sadya and celebration days while keeping weekday snacks fruit-based."
+  },
+  {
+    "id": "tip_l7",
+    "goal": "lose",
+    "contextTag": "kerala",
+    "text": "Pair steamed puttu with extra kadala curry and less rice so your breakfast brings fiber and steady fullness until lunch."
+  },
+  {
+    "id": "tip_l8",
+    "goal": "lose",
+    "contextTag": "kerala",
+    "text": "Use a smaller ladle for ghee rice or biryani and balance the plate with raita/pachadi and grilled or curried protein."
+  },
+  {
+    "id": "tip_l9",
+    "goal": "lose",
+    "contextTag": "food",
+    "text": "Aim for a source of complete or complementary protein at breakfast—it curbs mid-morning snack cravings naturally."
+  },
+  {
+    "id": "tip_l10",
+    "goal": "lose",
+    "contextTag": "activity",
+    "text": "A relaxed 15-minute walk after dinner helps daily step totals climb without feeling like another formal workout."
+  },
+  {
+    "id": "tip_l11",
+    "goal": "lose",
+    "contextTag": "food",
+    "text": "Keep crunchy vegetables, curd, or boiled eggs handy so afternoon hunger never pushes you toward impulsive snacks."
+  },
+  {
+    "id": "tip_l12",
+    "goal": "lose",
+    "contextTag": "sleep",
+    "text": "Consistent 7–8 hours of sleep helps keep hunger hormones steady and makes moderate calorie targets feel comfortable."
+  },
+  {
+    "id": "tip_l13",
+    "goal": "lose",
+    "contextTag": "food",
+    "text": "Log home recipes honestly using \"approx.\" servings—small consistency over months beats perfection for three days."
+  },
+  {
+    "id": "tip_g1",
+    "goal": "gain",
+    "contextTag": "kerala",
+    "text": "Boost your morning appam or idiyappam by adding 2 eggs as egg roast or an extra bowl of kadala curry."
+  },
+  {
+    "id": "tip_g2",
+    "goal": "gain",
+    "contextTag": "kerala",
+    "text": "Blend or pair a ripe Nendran banana with a glass of milk after training for an easy ~260 kcal snack with complete protein."
+  },
+  {
+    "id": "tip_g3",
+    "goal": "gain",
+    "contextTag": "kerala",
+    "text": "If hitting your surplus feels filling, add 1 tsp ghee to hot matta rice or sprinkle extra grated coconut into thoran."
+  },
+  {
+    "id": "tip_g4",
+    "goal": "gain",
+    "contextTag": "food",
+    "text": "Split your calories across 4–5 balanced meals and snacks rather than forcing two huge plates late at night."
+  },
+  {
+    "id": "tip_g5",
+    "goal": "gain",
+    "contextTag": "activity",
+    "text": "Pair your calorie surplus with progressive strength training—adding reps or small weight weekly—so extra energy builds muscle."
+  },
+  {
+    "id": "tip_g6",
+    "goal": "gain",
+    "contextTag": "kerala",
+    "text": "Boiled kappa or Nendran banana 60–90 minutes before gym sessions gives steady energy for heavy compound lifts."
+  },
+  {
+    "id": "tip_g7",
+    "goal": "gain",
+    "contextTag": "kerala",
+    "text": "Add a side of mathi (sardines), chicken curry, or soya chunks roast to rice meals to easily clear 25–30 g protein per sitting."
+  },
+  {
+    "id": "tip_g8",
+    "goal": "gain",
+    "contextTag": "food",
+    "text": "Dry fruits, peanuts, and homemade curd make simple, affordable calorie top-ups when appetite dips."
+  },
+  {
+    "id": "tip_g9",
+    "goal": "gain",
+    "contextTag": "sleep",
+    "text": "Muscle repair happens while you sleep—protecting 7–8 hours of rest makes your training hours count."
+  },
+  {
+    "id": "tip_g10",
+    "goal": "gain",
+    "contextTag": "activity",
+    "text": "Aim for a calm, steady surplus around 250–500 kcal so strength climbs steadily with minimal unwanted fat gain."
+  },
+  {
+    "id": "tip_m1",
+    "goal": "maintain",
+    "contextTag": "kerala",
+    "text": "Matta red rice paired with parippu curry, fish curry, and leafy thoran covers energy, protein, and micronutrients effortlessly."
+  },
+  {
+    "id": "tip_m2",
+    "goal": "maintain",
+    "contextTag": "food",
+    "text": "Match protein roughly across breakfast, lunch, and dinner instead of loading almost all of it at dinner."
+  },
+  {
+    "id": "tip_m3",
+    "goal": "maintain",
+    "contextTag": "activity",
+    "text": "Mix 2–3 strength sessions with daily walking steps—even 60% of your step target keeps your consistency streak moving."
+  },
+  {
+    "id": "tip_m4",
+    "goal": "maintain",
+    "contextTag": "kerala",
+    "text": "Switch cooking oils lightly—use measured coconut oil for traditional curries and keep deep-fried snacks occasional."
+  },
+  {
+    "id": "tip_m5",
+    "goal": "maintain",
+    "contextTag": "sleep",
+    "text": "Finish heavy meals 2 hours before bed so digestion feels settled and morning energy starts fresh."
+  },
+  {
+    "id": "tip_m6",
+    "goal": "maintain",
+    "contextTag": "food",
+    "text": "Notice which meals leave you energized two hours later—let those repeating favorites form 80% of your routine."
+  },
+  {
+    "id": "tip_a1",
+    "goal": "all",
+    "contextTag": "food",
+    "text": "Include a quality protein source in every meal—eggs, curd, fish, chicken, soya chunks, or cereal-pulse pairs."
+  },
+  {
+    "id": "tip_a2",
+    "goal": "all",
+    "contextTag": "sleep",
+    "text": "Getting 7–8 hours of regular sleep improves workout focus, recovery, and next-day appetite balance."
+  },
+  {
+    "id": "tip_a3",
+    "goal": "all",
+    "contextTag": "food",
+    "text": "Drink a glass of water before meals and keep a filled bottle nearby during work hours."
+  },
+  {
+    "id": "tip_a4",
+    "goal": "all",
+    "contextTag": "food",
+    "text": "Weigh yourself at the same time each morning (after using the washroom) and watch the 7-day trend rather than one day."
+  },
+  {
+    "id": "tip_a5",
+    "goal": "all",
+    "contextTag": "activity",
+    "text": "Spend 5 minutes warming up dynamically before lifting—cold joints move better once blood flow and range pick up."
+  },
+  {
+    "id": "tip_a6",
+    "goal": "all",
+    "contextTag": "activity",
+    "text": "Save long static stretches for after your workout when muscles are warm and ready to relax."
+  },
+  {
+    "id": "tip_a7",
+    "goal": "all",
+    "contextTag": "kerala",
+    "text": "When eating kanji with payar, add an egg, curd, or grilled fish side if you want extra first-class protein."
+  },
+  {
+    "id": "tip_a8",
+    "goal": "all",
+    "contextTag": "kerala",
+    "text": "Tender coconut water is great hydration after a hot walk—just count its ~50 kcal alongside your daily totals."
+  },
+  {
+    "id": "tip_a9",
+    "goal": "all",
+    "contextTag": "activity",
+    "text": "Standing up for a 2-minute stroll every hour breaks long sitting streaks and adds ~200 effortless steps."
+  },
+  {
+    "id": "tip_a10",
+    "goal": "all",
+    "contextTag": "food",
+    "text": "One high-calorie celebration meal never breaks your week—just return to your normal plate at the very next meal."
+  }
+]

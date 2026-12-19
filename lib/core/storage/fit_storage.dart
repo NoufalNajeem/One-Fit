@@ -1,0 +1,394 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/intl.dart';
+
+import '../models/fitness_models.dart';
+
+/// Offline-first Hive persistence for Fit One.
+///
+/// Never seeds invented user metrics (steps, water, calories, or weight).
+/// Only provides optional starter workout templates clearly marked `isTemplate: true`.
+class FitStorage {
+  FitStorage._();
+
+  static const String profileBoxName = 'fitone_profile';
+  static const String foodLogBoxName = 'fitone_food_logs';
+  static const String customFoodsBoxName = 'fitone_custom_foods';
+  static const String waterLogBoxName = 'fitone_water_logs';
+  static const String weightLogBoxName = 'fitone_weight_logs';
+  static const String bodyMeasurementsBoxName = 'fitone_body_measurements';
+  static const String progressPhotosBoxName = 'fitone_progress_photos';
+  static const String stepSnapshotsBoxName = 'fitone_step_snapshots';
+  static const String routinesBoxName = 'fitone_routines';
+  static const String sessionsBoxName = 'fitone_workout_sessions';
+  static const String settingsBoxName = 'fitone_settings';
+
+  static bool _initialized = false;
+  static bool _inMemory = false;
+
+  static Future<void> init({bool inMemoryForTests = false}) async {
+    if (_initialized) return;
+    _inMemory = inMemoryForTests;
+    if (!inMemoryForTests) {
+      await Hive.initFlutter();
+    }
+
+    await _openAllBoxes();
+    _initialized = true;
+    await _seedTemplateRoutinesIfEmpty();
+  }
+
+  static Future<void> _openAllBoxes() async {
+    final memBytes = _inMemory ? Uint8List(0) : null;
+    await Future.wait([
+      Hive.openBox<dynamic>(profileBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(foodLogBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(customFoodsBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(waterLogBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(weightLogBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(bodyMeasurementsBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(progressPhotosBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(stepSnapshotsBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(routinesBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(sessionsBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(settingsBoxName, bytes: memBytes),
+    ]);
+  }
+
+  /// Clears all boxes cleanly when running in-memory tests.
+  static Future<void> resetForTests() async {
+    await deleteAllData();
+  }
+
+  static String dateKey(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
+
+  static Future<void> _seedTemplateRoutinesIfEmpty() async {
+    final routinesBox = Hive.box<dynamic>(routinesBoxName);
+    if (routinesBox.isNotEmpty) return;
+
+    final templates = [
+      WorkoutRoutine(
+        id: 'template_upper_push',
+        name: 'Upper body push template',
+        exerciseIds: const [
+          'barbell_bench_press_medium_grip',
+          'dumbbell_shoulder_press',
+          'incline_dumbbell_press',
+          'triceps_pushdown',
+        ],
+        weekdays: const [DateTime.monday, DateTime.thursday],
+        preferredHour: 18,
+        preferredMinute: 0,
+        createdAt: DateTime.now(),
+        isTemplate: true,
+      ),
+      WorkoutRoutine(
+        id: 'template_home_bodyweight',
+        name: 'Home bodyweight circuit template',
+        exerciseIds: const [
+          'pushups',
+          'bodyweight_squat',
+          'plank',
+          'mountain_climbers',
+        ],
+        weekdays: const [DateTime.tuesday, DateTime.friday],
+        preferredHour: 7,
+        preferredMinute: 30,
+        createdAt: DateTime.now(),
+        isTemplate: true,
+      ),
+    ];
+
+    for (final template in templates) {
+      await routinesBox.put(template.id, template.toMap());
+    }
+  }
+
+  // Profile & Theme
+  static UserProfile loadProfile() {
+    final box = Hive.box<dynamic>(profileBoxName);
+    final raw = box.get('current_user');
+    if (raw is Map) return UserProfile.fromMap(raw);
+    return UserProfile.initial();
+  }
+
+  static Future<void> saveProfile(UserProfile profile) async {
+    await Hive.box<dynamic>(profileBoxName).put('current_user', profile.toMap());
+  }
+
+  static bool loadDarkMode() {
+    return (Hive.box<dynamic>(settingsBoxName).get('dark_mode') as bool?) ??
+        true;
+  }
+
+  static Future<void> saveDarkMode(bool isDark) async {
+    await Hive.box<dynamic>(settingsBoxName).put('dark_mode', isDark);
+  }
+
+  // Celebration tracking: persisted as dateKey per goalId
+  static String? loadCelebratedDate(String goalId) {
+    final raw = Hive.box<dynamic>(settingsBoxName).get('celebrated_$goalId');
+    return raw is String ? raw : null;
+  }
+
+  static Future<void> markCelebrated(String goalId, String dateKeyStr) async {
+    await Hive.box<dynamic>(settingsBoxName)
+        .put('celebrated_$goalId', dateKeyStr);
+  }
+
+  // Pedometer baseline per dateKey (used to map cumulative device steps to daily steps)
+  static int? loadPedometerBaseline(String dateKeyStr) {
+    final raw =
+        Hive.box<dynamic>(settingsBoxName).get('pedometer_base_$dateKeyStr');
+    return raw is num ? raw.toInt() : null;
+  }
+
+  static Future<void> savePedometerBaseline(
+    String dateKeyStr,
+    int baseline,
+  ) async {
+    await Hive.box<dynamic>(settingsBoxName)
+        .put('pedometer_base_$dateKeyStr', baseline);
+  }
+
+  // Daily tip dismissal tracking
+  static String? loadDismissedTipDateKey() {
+    final raw = Hive.box<dynamic>(settingsBoxName).get('dismissed_tip_date');
+    return raw is String ? raw : null;
+  }
+
+  static Future<void> dismissTipForDate(String dateKeyStr) async {
+    await Hive.box<dynamic>(settingsBoxName)
+        .put('dismissed_tip_date', dateKeyStr);
+  }
+
+  // Consecutive warm-up skips tracking
+  static int loadConsecutiveWarmupSkips() {
+    final raw = Hive.box<dynamic>(settingsBoxName).get('warmup_skip_streak');
+    return raw is num ? raw.toInt() : 0;
+  }
+
+  static Future<int> recordWarmupSkipped() async {
+    final next = loadConsecutiveWarmupSkips() + 1;
+    await Hive.box<dynamic>(settingsBoxName).put('warmup_skip_streak', next);
+    return next;
+  }
+
+  static Future<void> resetWarmupSkips() async {
+    await Hive.box<dynamic>(settingsBoxName).put('warmup_skip_streak', 0);
+  }
+
+  static double loadWeightStepKg() {
+    final raw = Hive.box<dynamic>(settingsBoxName).get('weight_step_kg');
+    return raw is num ? raw.toDouble() : 2.5;
+  }
+
+  static Future<void> saveWeightStepKg(double stepKg) async {
+    await Hive.box<dynamic>(settingsBoxName).put('weight_step_kg', stepKg);
+  }
+
+  // Food Logs & Custom Foods
+  static List<FoodLogEntry> loadFoodLogsForDateKey(String targetDateKey) {
+    final box = Hive.box<dynamic>(foodLogBoxName);
+    return box.values
+        .whereType<Map>()
+        .map(FoodLogEntry.fromMap)
+        .where((e) => dateKey(e.loggedAt) == targetDateKey)
+        .toList()
+      ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+  }
+
+  static List<FoodLogEntry> loadAllFoodLogs() {
+    final box = Hive.box<dynamic>(foodLogBoxName);
+    return box.values.whereType<Map>().map(FoodLogEntry.fromMap).toList()
+      ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+  }
+
+  static Future<void> addFoodLog(FoodLogEntry entry) async {
+    await Hive.box<dynamic>(foodLogBoxName).put(entry.id, entry.toMap());
+  }
+
+  static Future<void> removeFoodLog(String id) async {
+    await Hive.box<dynamic>(foodLogBoxName).delete(id);
+  }
+
+  static List<FoodItem> loadCustomFoods() {
+    final box = Hive.box<dynamic>(customFoodsBoxName);
+    return box.values.whereType<Map>().map(FoodItem.fromMap).toList();
+  }
+
+  static Future<void> saveCustomFood(FoodItem item) async {
+    await Hive.box<dynamic>(customFoodsBoxName).put(item.id, item.toMap());
+  }
+
+  // Water Logs
+  static List<WaterLogEntry> loadWaterLogsForDateKey(String targetDateKey) {
+    final box = Hive.box<dynamic>(waterLogBoxName);
+    return box.values
+        .whereType<Map>()
+        .map(WaterLogEntry.fromMap)
+        .where((e) => dateKey(e.loggedAt) == targetDateKey)
+        .toList()
+      ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+  }
+
+  static List<WaterLogEntry> loadAllWaterLogs() {
+    return Hive.box<dynamic>(waterLogBoxName)
+        .values
+        .whereType<Map>()
+        .map(WaterLogEntry.fromMap)
+        .toList();
+  }
+
+  static Future<void> addWaterLog(WaterLogEntry entry) async {
+    await Hive.box<dynamic>(waterLogBoxName).put(entry.id, entry.toMap());
+  }
+
+  static Future<void> removeWaterLog(String id) async {
+    await Hive.box<dynamic>(waterLogBoxName).delete(id);
+  }
+
+  // Weight Entries (one per dateKey; editing replaces the day's entry)
+  static List<WeightEntry> loadWeightEntries() {
+    final box = Hive.box<dynamic>(weightLogBoxName);
+    return box.values.whereType<Map>().map(WeightEntry.fromMap).toList()
+      ..sort((a, b) => a.dateKey.compareTo(b.dateKey));
+  }
+
+  static Future<void> upsertWeightEntry(WeightEntry entry) async {
+    await Hive.box<dynamic>(weightLogBoxName).put(entry.dateKey, entry.toMap());
+  }
+
+  static Future<void> deleteWeightEntry(String dateKeyStr) async {
+    await Hive.box<dynamic>(weightLogBoxName).delete(dateKeyStr);
+  }
+
+  // Body measurements (waist, neck, ... one entry per day)
+  static List<BodyMeasurement> loadBodyMeasurements() {
+    final box = Hive.box<dynamic>(bodyMeasurementsBoxName);
+    return box.values.whereType<Map>().map(BodyMeasurement.fromMap).toList()
+      ..sort((a, b) => a.dateKey.compareTo(b.dateKey));
+  }
+
+  static Future<void> upsertBodyMeasurement(BodyMeasurement entry) async {
+    await Hive.box<dynamic>(bodyMeasurementsBoxName)
+        .put(entry.dateKey, entry.toMap());
+  }
+
+  static Future<void> deleteBodyMeasurement(String dateKeyStr) async {
+    await Hive.box<dynamic>(bodyMeasurementsBoxName).delete(dateKeyStr);
+  }
+
+  // Progress photos (metadata only; files are stored by ProgressPhotoStore)
+  static List<ProgressPhoto> loadProgressPhotos() {
+    final box = Hive.box<dynamic>(progressPhotosBoxName);
+    return box.values.whereType<Map>().map(ProgressPhoto.fromMap).toList()
+      ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+  }
+
+  static Future<void> upsertProgressPhoto(ProgressPhoto photo) async {
+    await Hive.box<dynamic>(progressPhotosBoxName).put(photo.id, photo.toMap());
+  }
+
+  static Future<void> deleteProgressPhoto(String id) async {
+    await Hive.box<dynamic>(progressPhotosBoxName).delete(id);
+  }
+
+  // Step Snapshots
+  static StepSnapshot? loadStepSnapshot(String dateKeyStr) {
+    final raw = Hive.box<dynamic>(stepSnapshotsBoxName).get(dateKeyStr);
+    return raw is Map ? StepSnapshot.fromMap(raw) : null;
+  }
+
+  static List<StepSnapshot> loadAllStepSnapshots() {
+    return Hive.box<dynamic>(stepSnapshotsBoxName)
+        .values
+        .whereType<Map>()
+        .map(StepSnapshot.fromMap)
+        .toList()
+      ..sort((a, b) => a.dateKey.compareTo(b.dateKey));
+  }
+
+  static Future<void> saveStepSnapshot(StepSnapshot snapshot) async {
+    await Hive.box<dynamic>(stepSnapshotsBoxName)
+        .put(snapshot.dateKey, snapshot.toMap());
+  }
+
+  // Workout Routines & Sessions
+  static List<WorkoutRoutine> loadRoutines() {
+    return Hive.box<dynamic>(routinesBoxName)
+        .values
+        .whereType<Map>()
+        .map(WorkoutRoutine.fromMap)
+        .toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  }
+
+  static Future<void> saveRoutine(WorkoutRoutine routine) async {
+    await Hive.box<dynamic>(routinesBoxName).put(routine.id, routine.toMap());
+  }
+
+  static Future<void> deleteRoutine(String id) async {
+    await Hive.box<dynamic>(routinesBoxName).delete(id);
+  }
+
+  static List<WorkoutSession> loadSessions() {
+    return Hive.box<dynamic>(sessionsBoxName)
+        .values
+        .whereType<Map>()
+        .map(WorkoutSession.fromMap)
+        .toList()
+      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+  }
+
+  static WorkoutSession? loadActiveSession() {
+    for (final session in loadSessions()) {
+      if (session.isInProgress) return session;
+    }
+    return null;
+  }
+
+  static Future<void> saveSession(WorkoutSession session) async {
+    await Hive.box<dynamic>(sessionsBoxName).put(session.id, session.toMap());
+  }
+
+  static Future<void> deleteSession(String id) async {
+    await Hive.box<dynamic>(sessionsBoxName).delete(id);
+  }
+
+  static String exportAllToJson() {
+    final payload = {
+      'exportedAt': DateTime.now().toIso8601String(),
+      'profile': loadProfile().toMap(),
+      'foodLogs': loadAllFoodLogs().map((e) => e.toMap()).toList(),
+      'customFoods': loadCustomFoods().map((e) => e.toMap()).toList(),
+      'waterLogs': loadAllWaterLogs().map((e) => e.toMap()).toList(),
+      'weightEntries': loadWeightEntries().map((e) => e.toMap()).toList(),
+      'bodyMeasurements': loadBodyMeasurements().map((e) => e.toMap()).toList(),
+      'progressPhotos': loadProgressPhotos().map((e) => e.toMap()).toList(),
+      'stepSnapshots': loadAllStepSnapshots().map((e) => e.toMap()).toList(),
+      'routines': loadRoutines().map((e) => e.toMap()).toList(),
+      'workoutSessions': loadSessions().map((e) => e.toMap()).toList(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  static Future<void> deleteAllData() async {
+    await Future.wait([
+      Hive.box<dynamic>(profileBoxName).clear(),
+      Hive.box<dynamic>(foodLogBoxName).clear(),
+      Hive.box<dynamic>(customFoodsBoxName).clear(),
+      Hive.box<dynamic>(waterLogBoxName).clear(),
+      Hive.box<dynamic>(weightLogBoxName).clear(),
+      Hive.box<dynamic>(bodyMeasurementsBoxName).clear(),
+      Hive.box<dynamic>(progressPhotosBoxName).clear(),
+      Hive.box<dynamic>(stepSnapshotsBoxName).clear(),
+      Hive.box<dynamic>(routinesBoxName).clear(),
+      Hive.box<dynamic>(sessionsBoxName).clear(),
+      Hive.box<dynamic>(settingsBoxName).clear(),
+    ]);
+    await _seedTemplateRoutinesIfEmpty();
+  }
+}

@@ -1,0 +1,837 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models/fitness_models.dart';
+import '../../core/providers/fit_providers.dart';
+import '../../core/services/notification_service.dart';
+import '../../core/services/sensor_health_service.dart';
+import '../../core/theme/app_motion.dart';
+import '../../core/theme/app_spacing.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../core/utils/health_calculators.dart';
+import '../../core/utils/unit_converter.dart';
+
+/// 6-step onboarding flow following `fit-one-fitness-ux` §1.
+/// Skippable starting from step 3; sensible defaults pre-filled throughout.
+class OnboardingScreen extends ConsumerStatefulWidget {
+  const OnboardingScreen({super.key});
+
+  @override
+  ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+  final PageController _pageController = PageController();
+  late final TextEditingController _nameController;
+
+  int _step = 0;
+  late int _birthYear;
+  BiologicalSex _sex = BiologicalSex.preferNotToSay;
+  double _heightCm = 172;
+  double _weightKg = 70;
+  UnitSystem _units = UnitSystem.metric;
+  GoalType _goalType = GoalType.maintain;
+  GoalPace _goalPace = GoalPace.moderate;
+  ActivityLevel _activityLevel = ActivityLevel.moderate;
+  CuisinePreference _cuisinePreference = CuisinePreference.kerala;
+
+  bool _activityGranted = false;
+  bool _notificationsGranted = false;
+  bool _healthGranted = false;
+
+  static const int _totalSteps = 6;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = ref.read(userProfileProvider);
+    _nameController = TextEditingController(
+      text: initial.name == 'Athlete' ? '' : initial.name,
+    );
+    _birthYear = initial.birthYear;
+    _sex = initial.sex;
+    _heightCm = initial.heightCm;
+    _weightKg = initial.weightKg;
+    _units = initial.unitSystem;
+    _goalType = initial.goalType;
+    _goalPace = initial.goalPace;
+    _activityLevel = initial.activityLevel;
+    _cuisinePreference = initial.cuisinePreference;
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  UserProfile get _draftProfile => UserProfile(
+        name: _nameController.text.trim().isEmpty
+            ? 'Athlete'
+            : _nameController.text.trim(),
+        birthYear: _birthYear,
+        sex: _sex,
+        heightCm: _heightCm,
+        weightKg: _weightKg,
+        activityLevel: _activityLevel,
+        goalType: _goalType,
+        goalPace: _goalPace,
+        unitSystem: _units,
+        cuisinePreference: _cuisinePreference,
+        healthSyncEnabled: _healthGranted,
+        waterRemindersEnabled: true,
+        idleAlertsEnabled: true,
+        onboardingComplete: true,
+      );
+
+  void _goToStep(int target) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pageController.jumpToPage(target);
+    } else {
+      _pageController.animateToPage(
+        target,
+        duration: Motion.medium,
+        curve: Motion.emphasizedDecelerate,
+      );
+    }
+  }
+
+  void _next() {
+    if (_step < _totalSteps - 1) {
+      _goToStep(_step + 1);
+    } else {
+      _complete();
+    }
+  }
+
+  void _back() {
+    if (_step > 0) _goToStep(_step - 1);
+  }
+
+  Future<void> _complete() async {
+    final profile = _draftProfile;
+    await ref.read(userProfileProvider.notifier).completeOnboarding(profile);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final fit = context.fit;
+    final text = context.text;
+    final plan = HealthCalculators.buildNutritionPlan(_draftProfile);
+    final numFmt = NumberFormat.decimalPattern();
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: AppBreakpoints.maxContentWidth),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Gap.lg,
+                    Gap.md,
+                    Gap.lg,
+                    Gap.xs,
+                  ),
+                  child: Row(
+                    children: [
+                      if (_step > 0)
+                        IconButton(
+                          tooltip: 'Previous step',
+                          onPressed: _back,
+                          icon: const Icon(LucideIcons.arrowLeft),
+                        )
+                      else
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: colors.primary.withValues(alpha: 0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            LucideIcons.flame,
+                            color: fit.accentText,
+                            size: 22,
+                          ),
+                        ),
+                      const SizedBox(width: Gap.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Fit One', style: text.titleMedium),
+                            Text(
+                              'Step ${_step + 1} of $_totalSteps',
+                              style: text.labelSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_step >= 2)
+                        TextButton(
+                          onPressed: _complete,
+                          child: const Text('Skip'),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: Insets.screen,
+                  child: Row(
+                    children: List.generate(_totalSteps, (i) {
+                      final active = i <= _step;
+                      return Expanded(
+                        child: Container(
+                          height: 4,
+                          margin: EdgeInsets.only(
+                            right: i == _totalSteps - 1 ? 0 : Gap.xxs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? colors.primary
+                                : colors.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(Gap.xxs),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+                Expanded(
+                  child: PageView(
+                    controller: _pageController,
+                    onPageChanged: (idx) => setState(() => _step = idx),
+                    children: [
+                      _buildWelcomeStep(context),
+                      _buildAboutYouStep(context),
+                      _buildGoalStep(context, plan, numFmt),
+                      _buildActivityStep(context),
+                      _buildPermissionsStep(context),
+                      _buildSummaryStep(context, plan, numFmt),
+                    ],
+                  ),
+                ),
+                if (_step > 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Gap.lg,
+                      Gap.xs,
+                      Gap.lg,
+                      Gap.lg,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: _next,
+                        child: Text(
+                          _step == _totalSteps - 1 ? 'Start' : 'Next',
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWelcomeStep(BuildContext context) {
+    final colors = context.colors;
+    final fit = context.fit;
+    final text = context.text;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(Gap.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              LucideIcons.activity,
+              color: fit.accentText,
+              size: 34,
+            ),
+          ),
+          const SizedBox(height: Gap.xl),
+          Text(
+            'Track steps, food and water in one place.',
+            style: text.headlineMedium,
+          ),
+          const SizedBox(height: Gap.sm),
+          Text(
+            'Set up your daily targets in under a minute. Everything stays private on your device.',
+            style: text.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: Gap.xxl),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _next,
+              child: const Text('Get started'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAboutYouStep(BuildContext context) {
+    final text = context.text;
+    final nowYear = DateTime.now().year;
+    final minBirthYear = nowYear - HealthCalculators.maxAge;
+    final maxBirthYear = nowYear - HealthCalculators.minAge;
+    final age = _draftProfile.ageAtYear(nowYear);
+
+    return ListView(
+      padding: const EdgeInsets.all(Gap.lg),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('About you', style: text.headlineMedium),
+            SegmentedButton<UnitSystem>(
+              segments: const [
+                ButtonSegment(value: UnitSystem.metric, label: Text('Metric')),
+                ButtonSegment(
+                    value: UnitSystem.imperial, label: Text('Imperial')),
+              ],
+              selected: {_units},
+              onSelectionChanged: (s) => setState(() => _units = s.first),
+            ),
+          ],
+        ),
+        const SizedBox(height: Gap.md),
+        TextField(
+          controller: _nameController,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'First name',
+            hintText: 'Asha',
+          ),
+        ),
+        const SizedBox(height: Gap.md),
+        Text('Sex (for BMR calculation)', style: text.titleMedium),
+        const SizedBox(height: Gap.xs),
+        Wrap(
+          spacing: Gap.xs,
+          runSpacing: Gap.xs,
+          children: BiologicalSex.values.map((s) {
+            return ChoiceChip(
+              label: Text(s.label),
+              selected: _sex == s,
+              onSelected: (_) => setState(() => _sex = s),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: Gap.md),
+        Card(
+          child: Padding(
+            padding: Insets.card,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Birth year', style: text.titleMedium),
+                    Text('$_birthYear ($age yrs)', style: text.titleMedium),
+                  ],
+                ),
+                Slider(
+                  value: _birthYear.toDouble(),
+                  min: minBirthYear.toDouble(),
+                  max: maxBirthYear.toDouble(),
+                  divisions: maxBirthYear - minBirthYear,
+                  onChanged: (v) => setState(() => _birthYear = v.round()),
+                ),
+                const SizedBox(height: Gap.xs),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Height', style: text.titleMedium),
+                    Text(
+                      UnitConverter.formatHeight(_heightCm, _units),
+                      style: text.titleMedium,
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: _heightCm,
+                  min: HealthCalculators.minHeightCm,
+                  max: HealthCalculators.maxHeightCm,
+                  divisions: 150,
+                  onChanged: (v) => setState(() => _heightCm = v),
+                ),
+                const SizedBox(height: Gap.xs),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Weight', style: text.titleMedium),
+                    Text(
+                      UnitConverter.formatWeight(_weightKg, _units),
+                      style: text.titleMedium,
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: _weightKg,
+                  min: HealthCalculators.minWeightKg,
+                  max: HealthCalculators.maxWeightKg,
+                  divisions: 270,
+                  onChanged: (v) => setState(() => _weightKg = v),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGoalStep(
+    BuildContext context,
+    NutritionPlan plan,
+    NumberFormat numFmt,
+  ) {
+    final text = context.text;
+    final fit = context.fit;
+    final colors = context.colors;
+
+    return ListView(
+      padding: const EdgeInsets.all(Gap.lg),
+      children: [
+        Text('Your goal', style: text.headlineMedium),
+        const SizedBox(height: Gap.xs),
+        Text(
+          'Your daily calorie target updates live as you adjust pace.',
+          style: text.bodyMedium,
+        ),
+        const SizedBox(height: Gap.md),
+        ...GoalType.values.map((goal) {
+          final selected = _goalType == goal;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: Gap.xs),
+            child: Card(
+              child: InkWell(
+                borderRadius: Radii.cardBorder,
+                onTap: () => setState(() => _goalType = goal),
+                child: Padding(
+                  padding: Insets.card,
+                  child: Row(
+                    children: [
+                      Icon(
+                        selected
+                            ? LucideIcons.circleCheck
+                            : LucideIcons.circle,
+                        color: selected
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: Gap.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(goal.label, style: text.titleMedium),
+                            Text(goal.subtitle, style: text.bodyMedium),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+        if (_goalType != GoalType.maintain) ...[
+          const SizedBox(height: Gap.sm),
+          Text('Pace', style: text.titleMedium),
+          const SizedBox(height: Gap.xs),
+          Wrap(
+            spacing: Gap.xs,
+            runSpacing: Gap.xs,
+            children: GoalPace.values.map((pace) {
+              return ChoiceChip(
+                label: Text(pace.label),
+                selected: _goalPace == pace,
+                onSelected: (_) => setState(() => _goalPace = pace),
+              );
+            }).toList(),
+          ),
+        ],
+        const SizedBox(height: Gap.lg),
+        Container(
+          padding: Insets.heroCard,
+          decoration: BoxDecoration(
+            gradient: fit.heroGradient,
+            borderRadius: Radii.heroBorder,
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Daily target preview', style: text.labelSmall),
+              const SizedBox(height: Gap.xxs),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    numFmt.format(plan.targetCalories.round()),
+                    style: text.displaySmall,
+                  ),
+                  const SizedBox(width: Gap.xxs),
+                  Text('kcal / day', style: text.labelSmall),
+                ],
+              ),
+              if (plan.under18GuardApplied) ...[
+                const SizedBox(height: Gap.xs),
+                Text(
+                  'Maintenance targets are used automatically for users under 18.',
+                  style: text.bodyMedium?.copyWith(color: fit.accentText),
+                ),
+              ] else if (plan.deficitCapped) ...[
+                const SizedBox(height: Gap.xs),
+                Text(
+                  'Capped at safe calorie floor for sustainable energy.',
+                  style: text.bodyMedium?.copyWith(color: fit.accentText),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActivityStep(BuildContext context) {
+    final text = context.text;
+    final colors = context.colors;
+
+    return ListView(
+      padding: const EdgeInsets.all(Gap.lg),
+      children: [
+        Text('Activity level', style: text.headlineMedium),
+        const SizedBox(height: Gap.xs),
+        Text(
+          'Used to estimate your daily energy expenditure.',
+          style: text.bodyMedium,
+        ),
+        const SizedBox(height: Gap.md),
+        ...ActivityLevel.values.map((level) {
+          final selected = _activityLevel == level;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: Gap.xs),
+            child: Card(
+              child: InkWell(
+                borderRadius: Radii.cardBorder,
+                onTap: () => setState(() => _activityLevel = level),
+                child: Padding(
+                  padding: Insets.card,
+                  child: Row(
+                    children: [
+                      Icon(
+                        selected
+                            ? LucideIcons.circleCheck
+                            : LucideIcons.circle,
+                        color: selected
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: Gap.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(level.label, style: text.titleMedium),
+                            Text(level.description, style: text.bodyMedium),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: Gap.lg),
+        Text('Food you usually eat (optional)', style: text.titleMedium),
+        const SizedBox(height: Gap.xxs),
+        Text(
+          'Used to surface familiar meals first in food search.',
+          style: text.bodyMedium,
+        ),
+        const SizedBox(height: Gap.xs),
+        Wrap(
+          spacing: Gap.xs,
+          runSpacing: Gap.xs,
+          children: CuisinePreference.values.map((c) {
+            return ChoiceChip(
+              label: Text(c.label),
+              selected: _cuisinePreference == c,
+              onSelected: (_) => setState(() => _cuisinePreference = c),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPermissionsStep(BuildContext context) {
+    final text = context.text;
+    final fit = context.fit;
+
+    return ListView(
+      padding: const EdgeInsets.all(Gap.lg),
+      children: [
+        Text('Connect sensors and reminders', style: text.headlineMedium),
+        const SizedBox(height: Gap.xs),
+        Text(
+          'Optional. If you choose Not now, manual logging always works.',
+          style: text.bodyMedium,
+        ),
+        const SizedBox(height: Gap.md),
+        _PermissionRationaleCard(
+          icon: LucideIcons.footprints,
+          color: fit.steps,
+          title: 'Activity and motion',
+          description:
+              'Counts daily steps and checks stillness while the app is open.',
+          granted: _activityGranted,
+          onAllow: () async {
+            final ok = await SensorHealthService.instance
+                .requestActivityPermission();
+            if (mounted) setState(() => _activityGranted = ok);
+          },
+          onNotNow: () => setState(() => _activityGranted = false),
+        ),
+        const SizedBox(height: Gap.sm),
+        _PermissionRationaleCard(
+          icon: LucideIcons.bell,
+          color: fit.accentText,
+          title: 'Notifications',
+          description:
+              'Sends hydration nudges during waking hours and rest timer alerts.',
+          granted: _notificationsGranted,
+          onAllow: () async {
+            final ok = await NotificationService.instance.requestPermissions();
+            if (mounted) setState(() => _notificationsGranted = ok);
+          },
+          onNotNow: () => setState(() => _notificationsGranted = false),
+        ),
+        const SizedBox(height: Gap.sm),
+        _PermissionRationaleCard(
+          icon: LucideIcons.heartPulse,
+          color: fit.water,
+          title: 'Health Connect and Apple Health',
+          description:
+              'Reads your step history and weight securely (read-only access).',
+          granted: _healthGranted,
+          onAllow: () async {
+            final ok = await SensorHealthService.instance
+                .requestHealthAuthorization();
+            if (mounted) setState(() => _healthGranted = ok);
+          },
+          onNotNow: () => setState(() => _healthGranted = false),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSummaryStep(
+    BuildContext context,
+    NutritionPlan plan,
+    NumberFormat numFmt,
+  ) {
+    final text = context.text;
+    final fit = context.fit;
+    final colors = context.colors;
+
+    return ListView(
+      padding: const EdgeInsets.all(Gap.lg),
+      children: [
+        Text('Your daily plan', style: text.headlineMedium),
+        const SizedBox(height: Gap.xs),
+        Text(
+          'Tap any section to adjust before starting.',
+          style: text.bodyMedium,
+        ),
+        const SizedBox(height: Gap.md),
+        _SummaryRowCard(
+          icon: LucideIcons.flame,
+          color: fit.calories,
+          title: 'Calories target',
+          value: '${numFmt.format(plan.targetCalories.round())} kcal',
+          subtitle:
+              'P ${plan.proteinGrams.round()} g, C ${plan.carbsGrams.round()} g, F ${plan.fatGrams.round()} g',
+          onEdit: () => _goToStep(2),
+        ),
+        const SizedBox(height: Gap.sm),
+        _SummaryRowCard(
+          icon: LucideIcons.droplets,
+          color: fit.water,
+          title: 'Water target',
+          value: UnitConverter.formatWater(plan.waterGoalMl, _units),
+          subtitle: 'Based on your body weight',
+          onEdit: () => _goToStep(1),
+        ),
+        const SizedBox(height: Gap.sm),
+        _SummaryRowCard(
+          icon: LucideIcons.footprints,
+          color: fit.steps,
+          title: 'Daily steps target',
+          value: '${numFmt.format(10000)} steps',
+          subtitle: _activityLevel.label,
+          onEdit: () => _goToStep(3),
+        ),
+        const SizedBox(height: Gap.lg),
+        Container(
+          padding: Insets.card,
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHigh,
+            borderRadius: Radii.cardBorder,
+          ),
+          child: Text(
+            'Fit One gives general wellness guidance, not medical advice.',
+            style: text.bodyMedium,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PermissionRationaleCard extends StatelessWidget {
+  const _PermissionRationaleCard({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.description,
+    required this.granted,
+    required this.onAllow,
+    required this.onNotNow,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String description;
+  final bool granted;
+  final VoidCallback onAllow;
+  final VoidCallback onNotNow;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = context.text;
+    final fit = context.fit;
+
+    return Card(
+      child: Padding(
+        padding: Insets.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: color, size: 20),
+                ),
+                const SizedBox(width: Gap.sm),
+                Expanded(child: Text(title, style: text.titleMedium)),
+                if (granted)
+                  Icon(LucideIcons.circleCheck, color: fit.success, size: 20),
+              ],
+            ),
+            const SizedBox(height: Gap.xs),
+            Text(description, style: text.bodyMedium),
+            const SizedBox(height: Gap.sm),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: onNotNow,
+                  child: const Text('Not now'),
+                ),
+                const SizedBox(width: Gap.xs),
+                FilledButton.tonal(
+                  onPressed: onAllow,
+                  child: Text(granted ? 'Allowed' : 'Allow'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryRowCard extends StatelessWidget {
+  const _SummaryRowCard({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.onEdit,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String value;
+  final String subtitle;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = context.text;
+    return Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: Gap.md,
+          vertical: Gap.xs,
+        ),
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.14),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: color, size: 20),
+        ),
+        title: Text(title, style: text.titleMedium),
+        subtitle: Text('$value — $subtitle', style: text.bodyMedium),
+        trailing: IconButton(
+          tooltip: 'Edit $title',
+          onPressed: onEdit,
+          icon: const Icon(LucideIcons.pencil, size: 18),
+        ),
+      ),
+    );
+  }
+}
