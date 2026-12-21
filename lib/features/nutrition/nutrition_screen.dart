@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,10 +16,14 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/food_quantity.dart';
 import '../../core/utils/food_search.dart';
 import '../../core/utils/health_calculators.dart';
-import '../../core/widgets/progress_ring.dart';
-import '../../core/widgets/protein_details_sheet.dart';
+import '../../core/utils/meal_builder.dart';
+import '../../core/widgets/macro_intake.dart';
+import '../../core/widgets/protein_to_go_card.dart';
 import 'barcode_scanner_screen.dart';
+import 'diet/diet_tab.dart';
+import 'meal_builder_sheet.dart';
 import 'online_food_sheet.dart';
+import '../../core/utils/haptics.dart';
 
 class NutritionScreen extends ConsumerStatefulWidget {
   const NutritionScreen({super.key});
@@ -33,17 +35,30 @@ class NutritionScreen extends ConsumerStatefulWidget {
 class _NutritionScreenState extends ConsumerState<NutritionScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  final FocusNode _searchFocus = FocusNode();
   String _search = '';
   String _selectedCategory = 'All';
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _handleSearchRequest());
+  }
+
+  /// Quick add "Log food": jump to Food search with the keyboard up.
+  void _handleSearchRequest() {
+    if (!mounted || !ref.read(foodSearchRequestProvider)) return;
+    ref.read(foodSearchRequestProvider.notifier).done();
+    _tabController.animateTo(1);
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      if (mounted) _searchFocus.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -52,6 +67,9 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen>
   Widget build(BuildContext context) {
     final fit = context.fit;
     final colors = context.colors;
+    ref.listen<bool>(foodSearchRequestProvider, (_, next) {
+      if (next) _handleSearchRequest();
+    });
 
     return Scaffold(
       appBar: AppBar(
@@ -64,6 +82,7 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen>
           tabs: const [
             Tab(text: 'Daily log'),
             Tab(text: 'Food search'),
+            Tab(text: 'Your diet'),
             Tab(text: 'Calculator'),
           ],
         ),
@@ -78,7 +97,9 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen>
             onSearchChanged: (v) => setState(() => _search = v),
             onCategoryChanged: (v) => setState(() => _selectedCategory = v),
             onLogged: () => _tabController.animateTo(0),
+            focusNode: _searchFocus,
           ),
+          const DietTab(),
           const _CalculatorTab(),
         ],
       ),
@@ -94,7 +115,6 @@ class _DailyLogTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fit = context.fit;
-    final colors = context.colors;
     final text = context.text;
     final numFmt = NumberFormat.decimalPattern();
 
@@ -106,13 +126,7 @@ class _DailyLogTab extends ConsumerWidget {
     final completeSummary = ref.watch(completeProteinSummaryProvider);
     final remaining = (plan.targetCalories - totals.calories).round();
     final ratio = (totals.calories / plan.targetCalories).clamp(0.0, 1.0);
-    final pPlan = plan.proteinPlan;
-    final remainingProtein = math.max(0.0, pPlan.targetGrams - totals.proteinG);
-    final proteinSuggestions = HealthCalculators.suggestProteinGapFoods(
-      remainingProteinG: remainingProtein,
-      foods: allFoods,
-      cuisine: profile.cuisinePreference,
-    );
+    final nextMeal = MealSlot.forHour(DateTime.now().hour);
     final foodsById = {for (final f in allFoods) f.id: f};
 
     return ListView(
@@ -123,24 +137,28 @@ class _DailyLogTab extends ConsumerWidget {
         Gap.huge + Gap.xl,
       ),
       children: [
-        Card(
-          child: Padding(
-            padding: Insets.card,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: Gap.xs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          remaining >= 0
-                              ? '${numFmt.format(remaining)} kcal left'
-                              : '${numFmt.format(remaining.abs())} kcal over',
-                          style: text.headlineMedium?.copyWith(
-                            color: remaining >= 0 ? null : fit.warning,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            remaining >= 0
+                                ? '${numFmt.format(remaining)} kcal left'
+                                : '${numFmt.format(remaining.abs())} kcal over',
+                            style: text.headlineMedium?.copyWith(
+                              color: remaining >= 0 ? null : fit.warning,
+                            ),
                           ),
                         ),
                         Text(
@@ -149,171 +167,49 @@ class _DailyLogTab extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    FilledButton.tonalIcon(
-                      onPressed: onOpenSearch,
-                      icon: const Icon(LucideIcons.plus, size: 18),
-                      label: const Text('Add food'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: Gap.md),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(Gap.xxs),
-                  child: LinearProgressIndicator(
-                    value: ratio,
-                    minHeight: 8,
-                    backgroundColor: fit.ringTrack,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      remaining >= 0 ? fit.calories : fit.warning,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: Gap.md),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _MacroMiniRing(
-                      label: 'Protein',
-                      grams: totals.proteinG,
-                      targetGrams: plan.proteinGrams,
-                      overLimitGrams: pPlan.maxGrams,
-                      color: fit.protein,
-                    ),
-                    _MacroMiniRing(
-                      label: 'Carbs',
-                      grams: totals.carbsG,
-                      targetGrams: plan.carbsGrams,
-                      color: fit.carbs,
-                    ),
-                    _MacroMiniRing(
-                      label: 'Fat',
-                      grams: totals.fatG,
-                      targetGrams: plan.fatGrams,
-                      color: fit.fat,
-                    ),
-                  ],
-                ),
-                const Divider(height: Gap.lg),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Protein goal: ${pPlan.targetGrams.round()} g a day (range ${pPlan.minGrams.round()}–${pPlan.maxGrams.round()} g)',
-                            style: text.labelLarge,
-                          ),
-                          const SizedBox(height: Gap.xxs),
-                          Text(
-                            remainingProtein > 1
-                                ? '${remainingProtein.round()} g protein to go today'
-                                : 'Protein target reached today',
-                            style: text.bodyMedium?.copyWith(
-                              color: remainingProtein > 1
-                                  ? fit.accentText
-                                  : fit.steps,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => showProteinDetailsSheet(
-                        context,
-                        ref: ref,
-                        plan: plan,
-                        totals: totals,
-                        profile: profile,
-                        allFoods: allFoods,
-                      ),
-                      child: const Text('Why this number'),
-                    ),
-                  ],
-                ),
-                if (remainingProtein > 2 && proteinSuggestions.isNotEmpty) ...[
-                  const SizedBox(height: Gap.xs),
-                  Text('Close the gap:', style: text.labelSmall),
-                  const SizedBox(height: Gap.xxs),
-                  Wrap(
-                    spacing: Gap.xs,
-                    runSpacing: Gap.xs,
-                    children: proteinSuggestions.map((item) {
-                      return ActionChip(
-                        avatar: Icon(
-                          LucideIcons.plus,
-                          size: 14,
-                          color: fit.protein,
-                        ),
-                        label: Text(
-                          '${item.name.split('(').first.trim()} (+${item.proteinG.round()}g)',
-                        ),
-                        onPressed: () async {
-                          HapticFeedback.lightImpact();
-                          await ref
-                              .read(foodLogProvider.notifier)
-                              .logFood(
-                                food: item,
-                                mealSlot: MealSlot.forHour(DateTime.now().hour),
-                              );
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Added ${item.name}')),
-                          );
-                        },
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        if (completeSummary.totalLoggedMeals > 0) ...[
-          const SizedBox(height: Gap.sm),
-          Card(
-            child: Padding(
-              padding: Insets.card,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: fit.protein.withValues(alpha: 0.14),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      LucideIcons.award,
-                      color: fit.protein,
-                      size: 18,
-                    ),
                   ),
                   const SizedBox(width: Gap.sm),
-                  Expanded(
+                  FilledButton.tonal(
+                    onPressed: onOpenSearch,
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'Complete protein today: ${completeSummary.mealsWithCompleteProtein} of ${completeSummary.totalLoggedMeals} meals',
-                          style: text.titleMedium,
+                        const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(LucideIcons.plus, size: 18),
+                            SizedBox(width: Gap.xs),
+                            Text('Add food'),
+                          ],
                         ),
-                        const SizedBox(height: Gap.xxs),
                         Text(
-                          completeSummary.slotsMissingComplete.isEmpty
-                              ? 'Every logged meal today includes complete or complementary amino acids.'
-                              : '${completeSummary.slotsMissingComplete.first.label} had no complete protein yet — try adding an egg, curd, fish, soya chunks, or a cereal + legume pair.',
-                          style: text.bodyMedium,
+                          'Log ${nextMeal.label.toLowerCase()}',
+                          style: text.labelSmall,
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: Gap.md),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(Gap.xxs),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 8,
+                  backgroundColor: fit.ringTrack,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    remaining >= 0 ? fit.calories : fit.warning,
+                  ),
+                ),
+              ),
+              const SizedBox(height: Gap.md),
+              MacroRingsRow(totals: totals, plan: plan),
+            ],
           ),
-        ],
+        ),
+        const SizedBox(height: Gap.sm),
+        const ProteinToGoCard(),
         if (profile.cuisinePreference == CuisinePreference.kerala &&
             foodsById.isNotEmpty) ...[
           const SizedBox(height: Gap.md),
@@ -340,7 +236,7 @@ class _DailyLogTab extends ConsumerWidget {
                         .whereType<FoodItem>()
                         .toList();
                     if (items.isEmpty) return;
-                    HapticFeedback.lightImpact();
+                    Haptics.light();
                     await ref
                         .read(foodLogProvider.notifier)
                         .logFoodCombo(items: items, mealSlot: combo.mealSlot);
@@ -387,179 +283,422 @@ class _DailyLogTab extends ConsumerWidget {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: Gap.md),
-                  FilledButton(
-                    onPressed: onOpenSearch,
-                    child: Text(
-                      'Log ${MealSlot.forHour(DateTime.now().hour).label.toLowerCase()}',
-                    ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: Gap.xs,
+                    runSpacing: Gap.xs,
+                    children: [
+                      FilledButton(
+                        onPressed: onOpenSearch,
+                        child: Text(
+                          'Log ${MealSlot.forHour(DateTime.now().hour).label.toLowerCase()}',
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => showMealBuilderSheet(context),
+                        icon: const Icon(LucideIcons.listPlus, size: 18),
+                        label: const Text('Build a meal'),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
           )
         else
-          ...MealSlot.values.map((slot) {
-            final slotLogs = logs.where((e) => e.mealSlot == slot).toList();
-            final slotKcal = slotLogs
-                .fold<double>(0, (s, e) => s + e.calories)
-                .round();
-            return Padding(
-              padding: const EdgeInsets.only(bottom: Gap.sm),
-              child: Card(
-                child: AnimatedSize(
-                  duration: motionDuration(context, Motion.medium),
-                  curve: Motion.emphasized,
-                  child: Padding(
-                    padding: Insets.card,
+          ...MealSlot.values.map(
+            (slot) => _MealSection(
+              key: ValueKey(slot),
+              slot: slot,
+              entries: logs.where((e) => e.mealSlot == slot).toList(),
+              onOpenSearch: onOpenSearch,
+            ),
+          ),
+        const SizedBox(height: Gap.sm),
+        const _MyDietMealsSection(),
+        if (completeSummary.totalLoggedMeals > 0) ...[
+          const SizedBox(height: Gap.sm),
+          Card(
+            child: Padding(
+              padding: Insets.card,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: fit.protein.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      LucideIcons.award,
+                      color: fit.protein,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: Gap.sm),
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(slot.label, style: text.titleMedium),
-                            if (slotLogs.isEmpty)
-                              TextButton.icon(
-                                onPressed: onOpenSearch,
-                                icon: const Icon(LucideIcons.plus, size: 16),
-                                label: const Text('Add food'),
-                              )
-                            else
-                              Text(
-                                '${numFmt.format(slotKcal)} kcal',
-                                style: text.labelLarge?.copyWith(
-                                  color: fit.accentText,
-                                ),
-                              ),
-                          ],
+                        Text(
+                          'Complete protein today: ${completeSummary.mealsWithCompleteProtein} of ${completeSummary.totalLoggedMeals} meals',
+                          style: text.titleMedium,
                         ),
-                        if (slotLogs.isNotEmpty) ...[
-                          const Divider(height: Gap.md),
-                          ...slotLogs.map(
-                            (entry) => Dismissible(
-                              key: ValueKey(entry.id),
-                              direction: DismissDirection.endToStart,
-                              background: Container(
-                                alignment: Alignment.centerRight,
-                                padding: const EdgeInsets.only(right: Gap.md),
-                                color: colors.error.withValues(alpha: 0.16),
-                                child: Icon(
-                                  LucideIcons.trash2,
-                                  color: colors.error,
-                                ),
-                              ),
-                              onDismissed: (_) async {
-                                await ref
-                                    .read(foodLogProvider.notifier)
-                                    .removeFood(entry.id);
-                                if (!context.mounted) return;
-                                ScaffoldMessenger.of(context)
-                                  ..clearSnackBars()
-                                  ..showSnackBar(
-                                    SnackBar(
-                                      duration: const Duration(seconds: 5),
-                                      content: Text(
-                                        'Removed ${entry.foodName}',
-                                      ),
-                                      action: SnackBarAction(
-                                        label: 'Undo',
-                                        onPressed: () => ref
-                                            .read(foodLogProvider.notifier)
-                                            .restoreEntry(entry),
-                                      ),
-                                    ),
-                                  );
-                              },
-                              child: ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                dense: true,
-                                title: Text(
-                                  '${entry.foodName} (${entry.servings.toStringAsFixed(entry.servings == entry.servings.roundToDouble() ? 0 : 1)}x)',
-                                  style: text.bodyLarge,
-                                ),
-                                subtitle: Text(
-                                  '${entry.calories.round()} kcal — P ${entry.proteinG.round()} g, C ${entry.carbsG.round()} g, F ${entry.fatG.round()} g',
-                                  style: text.bodyMedium,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                        const SizedBox(height: Gap.xxs),
+                        Text(
+                          completeSummary.slotsMissingComplete.isEmpty
+                              ? 'Every logged meal today includes complete or complementary amino acids.'
+                              : '${completeSummary.slotsMissingComplete.first.label} had no complete protein yet — try adding an egg, curd, fish, soya chunks, or a cereal + legume pair.',
+                          style: text.bodyMedium,
+                        ),
                       ],
                     ),
                   ),
-                ),
+                ],
               ),
-            );
-          }),
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
-class _MacroMiniRing extends StatelessWidget {
-  const _MacroMiniRing({
-    required this.label,
-    required this.grams,
-    required this.targetGrams,
-    required this.color,
-    this.overLimitGrams,
-  });
+/// Meals the person saved in the meal builder: log again in one tap, edit
+/// or delete.
+///
+/// Shows the newest one; the rest fold away behind the arrow.
+class _MyDietMealsSection extends ConsumerStatefulWidget {
+  const _MyDietMealsSection();
 
-  final String label;
-  final double grams;
-  final double targetGrams;
-  final Color color;
+  @override
+  ConsumerState<_MyDietMealsSection> createState() =>
+      _MyDietMealsSectionState();
+}
 
-  /// Intake above this counts as "over" (defaults to the target). Protein
-  /// passes its target on purpose, so it uses the top of its range.
-  final double? overLimitGrams;
+class _MyDietMealsSectionState extends ConsumerState<_MyDietMealsSection> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
-    final ratio = targetGrams <= 0
-        ? 0.0
-        : (grams / targetGrams).clamp(0.0, 1.0);
-    final limit = overLimitGrams ?? targetGrams;
-    final overBy = grams - limit > 1 ? grams - limit : 0.0;
-    final ringColor = overBy > 0 ? context.fit.warning : color;
+    final text = context.text;
+    final fit = context.fit;
+    final colors = context.colors;
+    final all = ref.watch(dietPlansProvider);
+    final plans = _expanded ? all : all.take(1).toList();
+    final hidden = all.length - plans.length;
+    final numFmt = NumberFormat.decimalPattern();
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ExcludeSemantics(
-          child: ProgressRing(
-            progress: ratio,
-            color: ringColor,
-            trackColor: context.fit.ringTrack,
-            stroke: 6,
-            size: 56,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text('${grams.round()}g', style: context.text.labelLarge),
+        Row(
+          children: [
+            Expanded(child: Text('My diet meals', style: text.titleMedium)),
+            if (all.length > 1)
+              IconButton(
+                tooltip: _expanded
+                    ? 'Show one diet meal'
+                    : 'Show all ${all.length} diet meals',
+                onPressed: () => setState(() => _expanded = !_expanded),
+                icon: Icon(
+                  _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            TextButton.icon(
+              onPressed: () => showMealBuilderSheet(context, saveFirst: true),
+              icon: const Icon(LucideIcons.plus, size: 16),
+              label: const Text('Create diet meal'),
+            ),
+          ],
+        ),
+        if (all.isEmpty)
+          Text(
+            'Save a meal you eat often, then log it in one tap any day.',
+            style: text.bodyMedium,
+          )
+        else
+          for (final plan in plans)
+            Card(
+              margin: const EdgeInsets.only(bottom: Gap.xs),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Gap.md,
+                  Gap.sm,
+                  Gap.xs,
+                  Gap.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(plan.name, style: text.titleMedium),
+                        Text(
+                          '${plan.mealSlot.label} · ${plan.items.length} '
+                          '${plan.items.length == 1 ? 'food' : 'foods'} · '
+                          '${numFmt.format(plan.calories.round())} kcal · '
+                          'P ${plan.proteinG.round()} g',
+                          style: text.bodyMedium?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        if (MealBuilder.totals(plan.items).hasCompleteProtein)
+                          Text(
+                            'Complete protein',
+                            style: text.labelSmall?.copyWith(
+                              color: fit.accentText,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        FilledButton.tonal(
+                          onPressed: () async {
+                            await ref
+                                .read(dietPlansProvider.notifier)
+                                .logSavedMealPlan(plan);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context)
+                              ..clearSnackBars()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Logged ${plan.name} to ${plan.mealSlot.label.toLowerCase()}',
+                                  ),
+                                ),
+                              );
+                          },
+                          child: const Text('Log'),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: 'Edit ${plan.name}',
+                          onPressed: () =>
+                              showMealBuilderSheet(context, editing: plan),
+                          icon: const Icon(LucideIcons.pencil, size: 18),
+                        ),
+                        IconButton(
+                          tooltip: 'Delete ${plan.name}',
+                          onPressed: () async {
+                            final notifier = ref.read(
+                              dietPlansProvider.notifier,
+                            );
+                            await notifier.deletePlan(plan.id);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context)
+                              ..clearSnackBars()
+                              ..showSnackBar(
+                                SnackBar(
+                                  content: Text('Deleted ${plan.name}'),
+                                  action: SnackBarAction(
+                                    label: 'Undo',
+                                    onPressed: () => notifier.savePlan(plan),
+                                  ),
+                                ),
+                              );
+                          },
+                          icon: const Icon(LucideIcons.trash2, size: 18),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        if (hidden > 0)
+          TextButton(
+            onPressed: () => setState(() => _expanded = true),
+            child: Text('Show $hidden more'),
+          ),
+      ],
+    );
+  }
+}
+
+/// One meal (Breakfast, Lunch...) in the Daily log. Collapsed it is one clean
+/// line with the item count and calories; tap it, or the arrow, to see the
+/// foods logged in it.
+class _MealSection extends ConsumerStatefulWidget {
+  const _MealSection({
+    super.key,
+    required this.slot,
+    required this.entries,
+    required this.onOpenSearch,
+  });
+
+  final MealSlot slot;
+  final List<FoodLogEntry> entries;
+  final VoidCallback onOpenSearch;
+
+  @override
+  ConsumerState<_MealSection> createState() => _MealSectionState();
+}
+
+class _MealSectionState extends ConsumerState<_MealSection> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final fit = context.fit;
+    final colors = context.colors;
+    final text = context.text;
+    final numFmt = NumberFormat.decimalPattern();
+    final entries = widget.entries;
+    final kcal = entries.fold<double>(0, (s, e) => s + e.calories).round();
+    final label = widget.slot.label;
+
+    final Widget body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (entries.isEmpty)
+          Padding(
+            padding: Insets.card,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(child: Text(label, style: text.titleMedium)),
+                TextButton.icon(
+                  onPressed: widget.onOpenSearch,
+                  icon: const Icon(LucideIcons.plus, size: 16),
+                  label: const Text('Add food'),
+                ),
+                IconButton(
+                  tooltip: 'Build meal / add multiple',
+                  onPressed: () =>
+                      showMealBuilderSheet(context, slot: widget.slot),
+                  icon: const Icon(LucideIcons.listPlus, size: 20),
+                ),
+              ],
+            ),
+          )
+        else
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            label:
+                '$label, ${entries.length} ${entries.length == 1 ? 'item' : 'items'}, ${numFmt.format(kcal)} kilocalories. ${_expanded ? 'Collapse' : 'Expand'}',
+            child: ExcludeSemantics(
+              child: InkWell(
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Padding(
+                  padding: Insets.card,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(label, style: text.titleMedium),
+                            Text(
+                              '${entries.length} ${entries.length == 1 ? 'item' : 'items'}',
+                              style: text.labelSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '${numFmt.format(kcal)} kcal',
+                        style: text.labelLarge?.copyWith(color: fit.accentText),
+                      ),
+                      const SizedBox(width: Gap.xs),
+                      Icon(
+                        _expanded
+                            ? LucideIcons.chevronUp
+                            : LucideIcons.chevronDown,
+                        size: 20,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: Gap.xxs),
-        Semantics(
-          label: label,
-          value:
-              '${grams.round()} of ${targetGrams.round()} grams'
-              '${overBy > 0 ? ', ${overBy.round()} grams over' : ''}',
-          child: ExcludeSemantics(
+        if (entries.isNotEmpty && _expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Gap.md, 0, Gap.md, Gap.sm),
             child: Column(
               children: [
-                Text(label, style: context.text.labelLarge),
-                if (overBy > 0)
-                  Text(
-                    '+${overBy.round()} g over',
-                    style: context.text.labelSmall?.copyWith(
-                      color: context.fit.warning,
-                    ),
+                const Divider(height: Gap.sm),
+                for (final entry in entries) _entryTile(entry),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        showMealBuilderSheet(context, slot: widget.slot),
+                    icon: const Icon(LucideIcons.listPlus, size: 16),
+                    label: const Text('Build meal / add multiple'),
                   ),
+                ),
               ],
             ),
           ),
-        ),
       ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.sm),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: motionDuration(context, Motion.medium) == Duration.zero
+            ? body
+            : AnimatedSize(
+                duration: motionDuration(context, Motion.medium),
+                curve: Motion.emphasized,
+                alignment: Alignment.topCenter,
+                child: body,
+              ),
+      ),
+    );
+  }
+
+  Widget _entryTile(FoodLogEntry entry) {
+    final text = context.text;
+    final colors = context.colors;
+    return Dismissible(
+      key: ValueKey(entry.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: Gap.md),
+        color: colors.error.withValues(alpha: 0.16),
+        child: Icon(LucideIcons.trash2, color: colors.error),
+      ),
+      onDismissed: (_) async {
+        await ref.read(foodLogProvider.notifier).removeFood(entry.id);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 5),
+              content: Text('Removed ${entry.foodName}'),
+              action: SnackBarAction(
+                label: 'Undo',
+                onPressed: () =>
+                    ref.read(foodLogProvider.notifier).restoreEntry(entry),
+              ),
+            ),
+          );
+      },
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        title: Text(
+          '${entry.foodName} (${entry.servings.toStringAsFixed(entry.servings == entry.servings.roundToDouble() ? 0 : 1)}x)',
+          style: text.bodyLarge,
+        ),
+        subtitle: Text(
+          '${entry.calories.round()} kcal — P ${entry.proteinG.round()} g, C ${entry.carbsG.round()} g, F ${entry.fatG.round()} g',
+          style: text.bodyMedium,
+        ),
+      ),
     );
   }
 }
@@ -571,8 +710,10 @@ class _FoodSearchTab extends ConsumerWidget {
     required this.onSearchChanged,
     required this.onCategoryChanged,
     required this.onLogged,
+    this.focusNode,
   });
 
+  final FocusNode? focusNode;
   final String search;
   final String selectedCategory;
   final ValueChanged<String> onSearchChanged;
@@ -637,6 +778,8 @@ class _FoodSearchTab extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: TextField(
+                      focusNode: focusNode,
+                      textInputAction: TextInputAction.search,
                       decoration: const InputDecoration(
                         hintText:
                             'Search foods or Manglish (putt, barotta, meen...)',
@@ -1290,7 +1433,7 @@ class _FoodSearchTab extends ConsumerWidget {
                           width: double.infinity,
                           child: FilledButton(
                             onPressed: () async {
-                              HapticFeedback.lightImpact();
+                              Haptics.light();
                               final overMessage = _intakeAfter(
                                 ref,
                                 adjusted,
@@ -1521,7 +1664,10 @@ class _CalculatorTabState extends ConsumerState<_CalculatorTab> {
 
     final draft = profile.copyWith(
       goalType: _goal ?? profile.goalType,
-      goalPace: _pace ?? profile.goalPace,
+      goalPace: GoalPace.fitFor(
+        _goal ?? profile.goalType,
+        _pace ?? profile.goalPace,
+      ),
       activityLevel: _activity ?? profile.activityLevel,
     );
     final plan = HealthCalculators.buildNutritionPlan(draft);
@@ -1576,9 +1722,9 @@ class _CalculatorTabState extends ConsumerState<_CalculatorTab> {
                   Wrap(
                     spacing: Gap.xs,
                     runSpacing: Gap.xs,
-                    children: GoalPace.values.map((p) {
+                    children: GoalPace.optionsFor(draft.goalType).map((p) {
                       return ChoiceChip(
-                        label: Text(p.label),
+                        label: Text(p.labelFor(draft.goalType)),
                         selected: draft.goalPace == p,
                         onSelected: (_) => setState(() => _pace = p),
                       );

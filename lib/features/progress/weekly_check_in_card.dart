@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -12,6 +11,7 @@ import '../../core/utils/goal_weight.dart';
 import '../../core/utils/recomp_calculator.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/widgets/value_adjuster.dart';
+import '../../core/utils/haptics.dart';
 
 /// The goal a profile is working toward, for check-in purposes.
 BodyGoal checkInGoalFor(UserProfile profile) =>
@@ -45,8 +45,11 @@ class GoalWeightCard extends ConsumerWidget {
       currentKg: nowKg,
       goalKg: goalKg,
     );
-    final progress =
-        GoalWeight.progress(startKg: startKg, currentKg: nowKg, goalKg: goalKg);
+    final progress = GoalWeight.progress(
+      startKg: startKg,
+      currentKg: nowKg,
+      goalKg: goalKg,
+    );
     final toGo = (nowKg - goalKg).abs();
     final weeks = GoalWeight.weeksToGoal(
       goal: profile.goalType,
@@ -76,7 +79,7 @@ class GoalWeightCard extends ConsumerWidget {
               reached
                   ? 'You reached ${UnitConverter.formatWeight(goalKg, units)}.'
                   : '${UnitConverter.formatWeight(nowKg, units)} now, goal '
-                      '${UnitConverter.formatWeight(goalKg, units)}',
+                        '${UnitConverter.formatWeight(goalKg, units)}',
               style: text.titleLarge,
             ),
             const SizedBox(height: Gap.xs),
@@ -101,7 +104,9 @@ class GoalWeightCard extends ConsumerWidget {
               const SizedBox(height: Gap.sm),
               FilledButton(
                 onPressed: () async {
-                  await ref.read(userProfileProvider.notifier).updateProfile(
+                  await ref
+                      .read(userProfileProvider.notifier)
+                      .updateProfile(
                         profile.copyWith(
                           goalType: GoalType.maintain,
                           clearGoalWeight: true,
@@ -157,7 +162,8 @@ class _GoalWeightSheetState extends ConsumerState<_GoalWeightSheet> {
   void initState() {
     super.initState();
     final p = ref.read(userProfileProvider);
-    _goalKg = p.goalWeightKg ??
+    _goalKg =
+        p.goalWeightKg ??
         GoalWeight.suggest(
           goal: p.goalType,
           weightKg: p.weightKg,
@@ -217,11 +223,15 @@ class _GoalWeightSheetState extends ConsumerState<_GoalWeightSheet> {
               onChanged: (v) => setState(() => _goalKg = v),
             ),
             if (check.error != null)
-              Text(check.error!,
-                  style: text.bodyMedium?.copyWith(color: colors.error))
+              Text(
+                check.error!,
+                style: text.bodyMedium?.copyWith(color: colors.error),
+              )
             else if (check.warning != null)
-              Text(check.warning!,
-                  style: text.bodyMedium?.copyWith(color: context.fit.warning)),
+              Text(
+                check.warning!,
+                style: text.bodyMedium?.copyWith(color: context.fit.warning),
+              ),
             const SizedBox(height: Gap.md),
             SizedBox(
               width: double.infinity,
@@ -229,7 +239,9 @@ class _GoalWeightSheetState extends ConsumerState<_GoalWeightSheet> {
               child: FilledButton(
                 onPressed: check.isValid
                     ? () async {
-                        await ref.read(userProfileProvider.notifier).updateProfile(
+                        await ref
+                            .read(userProfileProvider.notifier)
+                            .updateProfile(
                               profile.copyWith(goalWeightKg: _goalKg),
                             );
                         if (context.mounted) Navigator.pop(context);
@@ -268,13 +280,14 @@ class WeeklyCheckInCard extends ConsumerWidget {
 
     final (IconData icon, Color color) = switch (result.verdict) {
       CheckInVerdict.onTrack ||
-      CheckInVerdict.recompWorking =>
-        (LucideIcons.circleCheck, fit.success),
+      CheckInVerdict.recompWorking => (LucideIcons.circleCheck, fit.success),
       CheckInVerdict.tooFast => (LucideIcons.trendingDown, fit.warning),
       CheckInVerdict.stalled => (LucideIcons.clock, fit.warning),
       CheckInVerdict.wrongDirection => (LucideIcons.refreshCw, colors.error),
-      CheckInVerdict.needMoreData =>
-        (LucideIcons.clock, colors.onSurfaceVariant),
+      CheckInVerdict.needMoreData => (
+        LucideIcons.clock,
+        colors.onSurfaceVariant,
+      ),
     };
 
     final rows = <(String, String)>[
@@ -318,8 +331,9 @@ class WeeklyCheckInCard extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(
-                          width: 84,
-                          child: Text(r.$1, style: text.labelLarge)),
+                        width: 84,
+                        child: Text(r.$1, style: text.labelLarge),
+                      ),
                       Expanded(child: Text(r.$2, style: text.bodyMedium)),
                     ],
                   ),
@@ -338,10 +352,12 @@ class WeeklyCheckInCard extends ConsumerWidget {
               const SizedBox(height: Gap.sm),
               FilledButton.tonal(
                 onPressed: () async {
-                  HapticFeedback.lightImpact();
+                  Haptics.light();
                   final next = (profile.calorieAdjustmentKcal + suggestion)
                       .clamp(-400, 400);
-                  await ref.read(userProfileProvider.notifier).updateProfile(
+                  await ref
+                      .read(userProfileProvider.notifier)
+                      .updateProfile(
                         profile.copyWith(calorieAdjustmentKcal: next),
                       );
                   if (!context.mounted) return;

@@ -33,7 +33,7 @@ class ImagePickerPhotoSource implements PhotoSource {
 /// survive the picker's temporary cache being cleared. Nothing is uploaded.
 class ProgressPhotoStore {
   ProgressPhotoStore({Future<Directory> Function()? baseDir})
-      : _baseDir = baseDir ?? _defaultDir;
+    : _baseDir = baseDir ?? _defaultDir;
 
   final Future<Directory> Function() _baseDir;
   Directory? _dir;

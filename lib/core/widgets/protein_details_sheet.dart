@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +9,7 @@ import '../providers/fit_providers.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_tokens.dart';
 import '../utils/health_calculators.dart';
+import '../utils/haptics.dart';
 
 /// Shows the dynamic protein target breakdown ("Why this number") and up to 3
 /// quick-log suggestions from Kerala / preferred protein foods to close any gap.
@@ -85,7 +85,9 @@ Future<void> showProteinDetailsSheet(
                         const SizedBox(height: Gap.xxs),
                         Text(
                           'Clamped to 45% of daily calorie budget to keep carbs and fats balanced.',
-                          style: text.bodyMedium?.copyWith(color: fit.accentText),
+                          style: text.bodyMedium?.copyWith(
+                            color: fit.accentText,
+                          ),
                         ),
                       ],
                     ],
@@ -115,8 +117,10 @@ Future<void> showProteinDetailsSheet(
                       ),
                       trailing: FilledButton.tonal(
                         onPressed: () async {
-                          HapticFeedback.lightImpact();
-                          await ref.read(foodLogProvider.notifier).logFood(
+                          Haptics.light();
+                          await ref
+                              .read(foodLogProvider.notifier)
+                              .logFood(
                                 food: item,
                                 mealSlot: MealSlot.forHour(DateTime.now().hour),
                               );

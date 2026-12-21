@@ -44,8 +44,14 @@ enum GoalType {
 /// training advice; calories still come from [GoalType] and [GoalPace].
 enum BodyGoal {
   cut('Lose fat, keep muscle', 'Steady deficit, high protein, lift heavy'),
-  recomp('Skinny-fat to muscular', 'Maintenance calories, high protein, progressive lifting'),
-  leanBulk('Build muscle, stay lean', 'Small surplus, high protein, progressive lifting');
+  recomp(
+    'Skinny-fat to muscular',
+    'Maintenance calories, high protein, progressive lifting',
+  ),
+  leanBulk(
+    'Build muscle, stay lean',
+    'Small surplus, high protein, progressive lifting',
+  );
 
   const BodyGoal(this.label, this.subtitle);
   final String label;
@@ -59,7 +65,40 @@ enum GoalPace {
 
   const GoalPace(this.label, this.kcalDelta);
   final String label;
+
+  /// Daily calories below (lose) or above (gain) maintenance.
   final int kcalDelta;
+
+  /// Paces that make sense for [goal]. Gaining muscle stops at 0.5 kg a week:
+  /// a bigger surplus mostly adds fat, so the fast option is lose-only.
+  static List<GoalPace> optionsFor(GoalType goal) => switch (goal) {
+    GoalType.lose => values,
+    GoalType.gain => const [GoalPace.mild, GoalPace.moderate],
+    GoalType.maintain => const [],
+  };
+
+  /// [pace] made valid for [goal] (a "fast" gain becomes moderate).
+  static GoalPace fitFor(GoalType goal, GoalPace pace) =>
+      goal == GoalType.gain && pace == GoalPace.steady
+      ? GoalPace.moderate
+      : pace;
+
+  /// What the chip says for [goal]: deficit words for losing, surplus words
+  /// for gaining.
+  String labelFor(GoalType goal) => switch ((goal, this)) {
+    (GoalType.gain, GoalPace.mild) => 'Lean gain (+0.25 kg/wk)',
+    (GoalType.gain, _) => 'Steady gain (+0.5 kg/wk)',
+    (_, GoalPace.mild) => 'Gentle (-0.25 kg/wk)',
+    (_, GoalPace.moderate) => 'Moderate (-0.5 kg/wk)',
+    (_, GoalPace.steady) => 'Faster (up to -0.75 kg/wk, capped)',
+  };
+
+  /// Daily calorie change actually used for [goal] (gain capped at +500).
+  int kcalFor(GoalType goal) => switch (goal) {
+    GoalType.gain => kcalDelta > 500 ? 500 : kcalDelta,
+    GoalType.lose => kcalDelta,
+    GoalType.maintain => 0,
+  };
 }
 
 enum MealSlot {
@@ -285,40 +324,45 @@ class UserProfile {
       bodyGoal: clearBodyGoal ? null : (bodyGoal ?? this.bodyGoal),
       measurementReminderEnabled:
           measurementReminderEnabled ?? this.measurementReminderEnabled,
-      goalWeightKg: clearGoalWeight ? null : (goalWeightKg ?? this.goalWeightKg),
-      calorieAdjustmentKcal: calorieAdjustmentKcal ?? this.calorieAdjustmentKcal,
-      avatarFileName: clearAvatar ? null : (avatarFileName ?? this.avatarFileName),
+      goalWeightKg: clearGoalWeight
+          ? null
+          : (goalWeightKg ?? this.goalWeightKg),
+      calorieAdjustmentKcal:
+          calorieAdjustmentKcal ?? this.calorieAdjustmentKcal,
+      avatarFileName: clearAvatar
+          ? null
+          : (avatarFileName ?? this.avatarFileName),
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'name': name,
-        'birthYear': birthYear,
-        'sex': sex.name,
-        'heightCm': heightCm,
-        'weightKg': weightKg,
-        'activityLevel': activityLevel.name,
-        'goalType': goalType.name,
-        'goalPace': goalPace.name,
-        'unitSystem': unitSystem.name,
-        'dailyStepGoal': dailyStepGoal,
-        'idleAlertMinutes': idleAlertMinutes,
-        'waterIntervalMinutes': waterIntervalMinutes,
-        'wakingStartHour': wakingStartHour,
-        'wakingEndHour': wakingEndHour,
-        'waterPresetsMl': waterPresetsMl,
-        'waterRemindersEnabled': waterRemindersEnabled,
-        'idleAlertsEnabled': idleAlertsEnabled,
-        'dailySummaryEnabled': dailySummaryEnabled,
-        'healthSyncEnabled': healthSyncEnabled,
-        'onboardingComplete': onboardingComplete,
-        'cuisinePreference': cuisinePreference.name,
-        'bodyGoal': bodyGoal?.name,
-        'measurementReminderEnabled': measurementReminderEnabled,
-        'goalWeightKg': goalWeightKg,
-        'calorieAdjustmentKcal': calorieAdjustmentKcal,
-        'avatarFileName': avatarFileName,
-      };
+    'name': name,
+    'birthYear': birthYear,
+    'sex': sex.name,
+    'heightCm': heightCm,
+    'weightKg': weightKg,
+    'activityLevel': activityLevel.name,
+    'goalType': goalType.name,
+    'goalPace': goalPace.name,
+    'unitSystem': unitSystem.name,
+    'dailyStepGoal': dailyStepGoal,
+    'idleAlertMinutes': idleAlertMinutes,
+    'waterIntervalMinutes': waterIntervalMinutes,
+    'wakingStartHour': wakingStartHour,
+    'wakingEndHour': wakingEndHour,
+    'waterPresetsMl': waterPresetsMl,
+    'waterRemindersEnabled': waterRemindersEnabled,
+    'idleAlertsEnabled': idleAlertsEnabled,
+    'dailySummaryEnabled': dailySummaryEnabled,
+    'healthSyncEnabled': healthSyncEnabled,
+    'onboardingComplete': onboardingComplete,
+    'cuisinePreference': cuisinePreference.name,
+    'bodyGoal': bodyGoal?.name,
+    'measurementReminderEnabled': measurementReminderEnabled,
+    'goalWeightKg': goalWeightKg,
+    'calorieAdjustmentKcal': calorieAdjustmentKcal,
+    'avatarFileName': avatarFileName,
+  };
 
   factory UserProfile.fromMap(Map<dynamic, dynamic> map, {int? currentYear}) {
     final nowYear = currentYear ?? DateTime.now().year;
@@ -362,7 +406,8 @@ class UserProfile {
           (map['waterIntervalMinutes'] as num?)?.toInt() ?? 120,
       wakingStartHour: (map['wakingStartHour'] as num?)?.toInt() ?? 9,
       wakingEndHour: (map['wakingEndHour'] as num?)?.toInt() ?? 21,
-      waterPresetsMl: (map['waterPresetsMl'] as List?)
+      waterPresetsMl:
+          (map['waterPresetsMl'] as List?)
               ?.map((e) => (e as num).toInt())
               .toList() ??
           const [150, 250, 500],
@@ -434,25 +479,25 @@ class FoodItem {
   bool get isCompleteProtein => proteinQuality == ProteinQuality.complete;
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'name': name,
-        'category': category,
-        'servingLabel': servingLabel,
-        'servingGrams': servingGrams,
-        'calories': calories,
-        'proteinG': proteinG,
-        'carbsG': carbsG,
-        'fatG': fatG,
-        'fiberG': fiberG,
-        'note': note,
-        'isCustom': isCustom,
-        'approximate': approximate,
-        'isCompleteProtein': isCompleteProtein,
-        'proteinQuality': proteinQuality.name,
-        'supportsOilLevel': supportsOilLevel,
-        'cuisine': cuisine,
-        'aliases': aliases,
-      };
+    'id': id,
+    'name': name,
+    'category': category,
+    'servingLabel': servingLabel,
+    'servingGrams': servingGrams,
+    'calories': calories,
+    'proteinG': proteinG,
+    'carbsG': carbsG,
+    'fatG': fatG,
+    'fiberG': fiberG,
+    'note': note,
+    'isCustom': isCustom,
+    'approximate': approximate,
+    'isCompleteProtein': isCompleteProtein,
+    'proteinQuality': proteinQuality.name,
+    'supportsOilLevel': supportsOilLevel,
+    'cuisine': cuisine,
+    'aliases': aliases,
+  };
 
   factory FoodItem.fromMap(Map<dynamic, dynamic> map) {
     final quality = ProteinQuality.values.firstWhere(
@@ -556,20 +601,20 @@ class FoodLogEntry {
   bool get isCompleteProtein => proteinQuality == ProteinQuality.complete;
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'foodId': foodId,
-        'foodName': foodName,
-        'servingLabel': servingLabel,
-        'mealSlot': mealSlot.name,
-        'servings': servings,
-        'calories': calories,
-        'proteinG': proteinG,
-        'carbsG': carbsG,
-        'fatG': fatG,
-        'loggedAt': loggedAt.toIso8601String(),
-        if (oilLevel != null) 'oilLevel': oilLevel!.name,
-        'proteinQuality': proteinQuality.name,
-      };
+    'id': id,
+    'foodId': foodId,
+    'foodName': foodName,
+    'servingLabel': servingLabel,
+    'mealSlot': mealSlot.name,
+    'servings': servings,
+    'calories': calories,
+    'proteinG': proteinG,
+    'carbsG': carbsG,
+    'fatG': fatG,
+    'loggedAt': loggedAt.toIso8601String(),
+    if (oilLevel != null) 'oilLevel': oilLevel!.name,
+    'proteinQuality': proteinQuality.name,
+  };
 
   factory FoodLogEntry.fromMap(Map<dynamic, dynamic> map) {
     return FoodLogEntry(
@@ -613,10 +658,10 @@ class WaterLogEntry {
   final DateTime loggedAt;
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'amountMl': amountMl,
-        'loggedAt': loggedAt.toIso8601String(),
-      };
+    'id': id,
+    'amountMl': amountMl,
+    'loggedAt': loggedAt.toIso8601String(),
+  };
 
   factory WaterLogEntry.fromMap(Map<dynamic, dynamic> map) {
     return WaterLogEntry(
@@ -639,10 +684,10 @@ class WeightEntry {
   final DateTime recordedAt;
 
   Map<String, dynamic> toMap() => {
-        'dateKey': dateKey,
-        'weightKg': weightKg,
-        'recordedAt': recordedAt.toIso8601String(),
-      };
+    'dateKey': dateKey,
+    'weightKg': weightKg,
+    'recordedAt': recordedAt.toIso8601String(),
+  };
 
   factory WeightEntry.fromMap(Map<dynamic, dynamic> map) {
     return WeightEntry(
@@ -687,30 +732,29 @@ class BodyMeasurement {
     double? armCm,
     double? thighCm,
     double? bodyFatPct,
-  }) =>
-      BodyMeasurement(
-        dateKey: dateKey,
-        recordedAt: recordedAt,
-        waistCm: waistCm ?? this.waistCm,
-        neckCm: neckCm ?? this.neckCm,
-        hipCm: hipCm ?? this.hipCm,
-        chestCm: chestCm ?? this.chestCm,
-        armCm: armCm ?? this.armCm,
-        thighCm: thighCm ?? this.thighCm,
-        bodyFatPct: bodyFatPct ?? this.bodyFatPct,
-      );
+  }) => BodyMeasurement(
+    dateKey: dateKey,
+    recordedAt: recordedAt,
+    waistCm: waistCm ?? this.waistCm,
+    neckCm: neckCm ?? this.neckCm,
+    hipCm: hipCm ?? this.hipCm,
+    chestCm: chestCm ?? this.chestCm,
+    armCm: armCm ?? this.armCm,
+    thighCm: thighCm ?? this.thighCm,
+    bodyFatPct: bodyFatPct ?? this.bodyFatPct,
+  );
 
   Map<String, dynamic> toMap() => {
-        'dateKey': dateKey,
-        'recordedAt': recordedAt.toIso8601String(),
-        'waistCm': waistCm,
-        'neckCm': neckCm,
-        'hipCm': hipCm,
-        'chestCm': chestCm,
-        'armCm': armCm,
-        'thighCm': thighCm,
-        'bodyFatPct': bodyFatPct,
-      };
+    'dateKey': dateKey,
+    'recordedAt': recordedAt.toIso8601String(),
+    'waistCm': waistCm,
+    'neckCm': neckCm,
+    'hipCm': hipCm,
+    'chestCm': chestCm,
+    'armCm': armCm,
+    'thighCm': thighCm,
+    'bodyFatPct': bodyFatPct,
+  };
 
   factory BodyMeasurement.fromMap(Map<dynamic, dynamic> map) {
     double? d(String k) => (map[k] as num?)?.toDouble();
@@ -755,12 +799,12 @@ class ProgressPhoto {
   final DateTime recordedAt;
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'dateKey': dateKey,
-        'angle': angle.name,
-        'fileName': fileName,
-        'recordedAt': recordedAt.toIso8601String(),
-      };
+    'id': id,
+    'dateKey': dateKey,
+    'angle': angle.name,
+    'fileName': fileName,
+    'recordedAt': recordedAt.toIso8601String(),
+  };
 
   factory ProgressPhoto.fromMap(Map<dynamic, dynamic> map) {
     return ProgressPhoto(
@@ -784,7 +828,32 @@ class StepSnapshot {
     required this.updatedAt,
     this.syncedFromHealth = false,
     this.activeMinutesEstimated = true,
+    this.phoneSteps,
+    this.healthSteps,
+    this.manualSteps = 0,
+    this.stepSource,
+    this.healthSource,
+    this.phoneAtHealthSync,
   });
+
+  /// The phone's count when [healthSteps] was read; phone steps after that
+  /// are added live on top of the Health count.
+  final int? phoneAtHealthSync;
+
+  /// The app the Health steps came from (e.g. "Noise").
+  final String? healthSource;
+
+  /// Steps counted by this phone's sensor today (null in older saves).
+  final int? phoneSteps;
+
+  /// Steps from Health Connect / Apple Health (the best single app).
+  final int? healthSteps;
+
+  /// Steps added by hand.
+  final int manualSteps;
+
+  /// Where [steps] came from, e.g. "Noise" or "Phone".
+  final String? stepSource;
 
   final String dateKey;
   final int steps;
@@ -812,13 +881,19 @@ class StepSnapshot {
   }
 
   Map<String, dynamic> toMap() => {
-        'dateKey': dateKey,
-        'steps': steps,
-        'activeMinutes': activeMinutes,
-        'updatedAt': updatedAt.toIso8601String(),
-        'syncedFromHealth': syncedFromHealth,
-        'activeMinutesEstimated': activeMinutesEstimated,
-      };
+    'dateKey': dateKey,
+    'steps': steps,
+    'activeMinutes': activeMinutes,
+    'updatedAt': updatedAt.toIso8601String(),
+    'syncedFromHealth': syncedFromHealth,
+    'activeMinutesEstimated': activeMinutesEstimated,
+    if (phoneSteps != null) 'phoneSteps': phoneSteps,
+    if (healthSteps != null) 'healthSteps': healthSteps,
+    if (manualSteps != 0) 'manualSteps': manualSteps,
+    if (stepSource != null) 'stepSource': stepSource,
+    if (healthSource != null) 'healthSource': healthSource,
+    if (phoneAtHealthSync != null) 'phoneAtHealthSync': phoneAtHealthSync,
+  };
 
   factory StepSnapshot.fromMap(Map<dynamic, dynamic> map) {
     return StepSnapshot(
@@ -829,8 +904,13 @@ class StepSnapshot {
           ? DateTime.parse(map['updatedAt'] as String)
           : DateTime.now(),
       syncedFromHealth: (map['syncedFromHealth'] as bool?) ?? false,
-      activeMinutesEstimated:
-          (map['activeMinutesEstimated'] as bool?) ?? true,
+      activeMinutesEstimated: (map['activeMinutesEstimated'] as bool?) ?? true,
+      phoneSteps: (map['phoneSteps'] as num?)?.toInt(),
+      healthSteps: (map['healthSteps'] as num?)?.toInt(),
+      manualSteps: (map['manualSteps'] as num?)?.toInt() ?? 0,
+      stepSource: map['stepSource'] as String?,
+      healthSource: map['healthSource'] as String?,
+      phoneAtHealthSync: (map['phoneAtHealthSync'] as num?)?.toInt(),
     );
   }
 }
@@ -871,6 +951,24 @@ class Exercise {
     return targetMuscles.any(muscles.contains);
   }
 
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'name': name,
+    'category': category.name,
+    'muscleGroup': muscleGroup.name,
+    'difficulty': difficulty.name,
+    'equipment': equipment,
+    'defaultSets': defaultSets,
+    'defaultReps': defaultReps,
+    'restSeconds': restSeconds,
+    'instructions': instructions,
+    'imageAssetPaths': imageAssetPaths,
+    'targetMuscles': targetMuscles.map((m) => m.name).toList(),
+  };
+
+  /// True for exercises the person created themselves.
+  bool get isCustom => id.startsWith('custom_ex_');
+
   factory Exercise.fromMap(Map<dynamic, dynamic> map) {
     final primaryMuscle = MuscleGroup.values.firstWhere(
       (m) => m.name == map['muscleGroup'],
@@ -879,13 +977,13 @@ class Exercise {
     final rawTargets = map['targetMuscles'] as List?;
     final targets = rawTargets != null
         ? rawTargets
-            .map(
-              (m) => MuscleGroup.values.firstWhere(
-                (mg) => mg.name == m,
-                orElse: () => primaryMuscle,
-              ),
-            )
-            .toList()
+              .map(
+                (m) => MuscleGroup.values.firstWhere(
+                  (mg) => mg.name == m,
+                  orElse: () => primaryMuscle,
+                ),
+              )
+              .toList()
         : <MuscleGroup>[primaryMuscle];
 
     return Exercise(
@@ -905,8 +1003,9 @@ class Exercise {
       defaultReps: (map['defaultReps'] as String?) ?? '10–12 reps',
       restSeconds: (map['restSeconds'] as num?)?.toInt() ?? 90,
       instructions: List<String>.from(map['instructions'] as List? ?? const []),
-      imageAssetPaths:
-          List<String>.from(map['imageAssetPaths'] as List? ?? const []),
+      imageAssetPaths: List<String>.from(
+        map['imageAssetPaths'] as List? ?? const [],
+      ),
       targetMuscles: targets,
     );
   }
@@ -958,12 +1057,12 @@ class PlannedExercise {
   }
 
   Map<String, dynamic> toMap() => {
-        'exerciseId': exerciseId,
-        'targetSets': targetSets,
-        'targetRepsMin': targetRepsMin,
-        'targetRepsMax': targetRepsMax,
-        'restSeconds': restSeconds,
-      };
+    'exerciseId': exerciseId,
+    'targetSets': targetSets,
+    'targetRepsMin': targetRepsMin,
+    'targetRepsMax': targetRepsMax,
+    'restSeconds': restSeconds,
+  };
 
   factory PlannedExercise.fromMap(Map<dynamic, dynamic> map) {
     return PlannedExercise(
@@ -1007,9 +1106,7 @@ class WorkoutRoutine {
 
   List<PlannedExercise> get effectivePlannedExercises {
     if (plannedExercises.isNotEmpty) return plannedExercises;
-    return exerciseIds
-        .map((id) => PlannedExercise(exerciseId: id))
-        .toList();
+    return exerciseIds.map((id) => PlannedExercise(exerciseId: id)).toList();
   }
 
   List<String> get effectiveExerciseIds {
@@ -1032,7 +1129,15 @@ class WorkoutRoutine {
     if (weekdays.contains(now.weekday)) return 'Today, $time';
     final tomorrowWeekday = now.add(const Duration(days: 1)).weekday;
     if (weekdays.contains(tomorrowWeekday)) return 'Tomorrow, $time';
-    const names = {1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun'};
+    const names = {
+      1: 'Mon',
+      2: 'Tue',
+      3: 'Wed',
+      4: 'Thu',
+      5: 'Fri',
+      6: 'Sat',
+      7: 'Sun',
+    };
     final dayLabelStr = weekdays.map((d) => names[d] ?? '').join('/');
     return '$dayLabelStr, $time';
   }
@@ -1050,7 +1155,8 @@ class WorkoutRoutine {
     List<PlannedExercise>? plannedExercises,
   }) {
     final nextPlanned = plannedExercises ?? this.plannedExercises;
-    final nextIds = exerciseIds ??
+    final nextIds =
+        exerciseIds ??
         (plannedExercises != null
             ? plannedExercises.map((e) => e.exerciseId).toList()
             : this.exerciseIds);
@@ -1071,20 +1177,21 @@ class WorkoutRoutine {
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'name': name,
-        'exerciseIds': effectiveExerciseIds,
-        'weekdays': weekdays,
-        'preferredHour': preferredHour,
-        'preferredMinute': preferredMinute,
-        'createdAt': createdAt.toIso8601String(),
-        'isTemplate': isTemplate,
-        'completedCount': completedCount,
-        if (dayLabel != null) 'dayLabel': dayLabel,
-        'isRestDay': isRestDay,
-        'plannedExercises':
-            effectivePlannedExercises.map((e) => e.toMap()).toList(),
-      };
+    'id': id,
+    'name': name,
+    'exerciseIds': effectiveExerciseIds,
+    'weekdays': weekdays,
+    'preferredHour': preferredHour,
+    'preferredMinute': preferredMinute,
+    'createdAt': createdAt.toIso8601String(),
+    'isTemplate': isTemplate,
+    'completedCount': completedCount,
+    if (dayLabel != null) 'dayLabel': dayLabel,
+    'isRestDay': isRestDay,
+    'plannedExercises': effectivePlannedExercises
+        .map((e) => e.toMap())
+        .toList(),
+  };
 
   factory WorkoutRoutine.fromMap(Map<dynamic, dynamic> map) {
     final rawIds = List<String>.from(map['exerciseIds'] as List? ?? const []);
@@ -1099,9 +1206,8 @@ class WorkoutRoutine {
       exerciseIds: rawIds.isNotEmpty
           ? rawIds
           : migratedPlanned.map((e) => e.exerciseId).toList(),
-      weekdays: (map['weekdays'] as List?)
-              ?.map((e) => (e as num).toInt())
-              .toList() ??
+      weekdays:
+          (map['weekdays'] as List?)?.map((e) => (e as num).toInt()).toList() ??
           const [1, 3, 5],
       preferredHour: (map['preferredHour'] as num?)?.toInt() ?? 18,
       preferredMinute: (map['preferredMinute'] as num?)?.toInt() ?? 0,
@@ -1172,17 +1278,17 @@ class WorkoutSetLog {
   }
 
   Map<String, dynamic> toMap() => {
-        'exerciseId': exerciseId,
-        'setIndex': setIndex,
-        'reps': reps,
-        if (weightKg != null) 'weightKg': weightKg,
-        'completed': completed,
-        if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
-        'setType': setType.name,
-        if (rpe != null) 'rpe': rpe,
-        if (actualRestSeconds != null) 'actualRestSeconds': actualRestSeconds,
-        'isTimed': isTimed,
-      };
+    'exerciseId': exerciseId,
+    'setIndex': setIndex,
+    'reps': reps,
+    if (weightKg != null) 'weightKg': weightKg,
+    'completed': completed,
+    if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
+    'setType': setType.name,
+    if (rpe != null) 'rpe': rpe,
+    if (actualRestSeconds != null) 'actualRestSeconds': actualRestSeconds,
+    'isTimed': isTimed,
+  };
 
   factory WorkoutSetLog.fromMap(Map<dynamic, dynamic> map) {
     return WorkoutSetLog(
@@ -1218,6 +1324,11 @@ class WorkoutSession {
     this.defaultRestSeconds = 90,
     this.restSeconds = 0,
     this.dayLabel,
+    this.exerciseOrder = const [],
+    this.exerciseIndex = 0,
+    this.phase = 'workout',
+    this.avgHeartRateBpm,
+    this.maxHeartRateBpm,
   });
 
   final String id;
@@ -1231,6 +1342,19 @@ class WorkoutSession {
   final int defaultRestSeconds;
   final int restSeconds;
   final String? dayLabel;
+
+  /// Exercise order as shown in the player, so Resume can rebuild it.
+  final List<String> exerciseOrder;
+
+  /// Which exercise the person was on, and which part of the session
+  /// ('warmup', 'workout' or 'cooldown'), so Resume continues from there.
+  final int exerciseIndex;
+  final String phase;
+
+  /// From a Bluetooth heart rate monitor worn during the session. Null when
+  /// none was connected (never estimated).
+  final int? avgHeartRateBpm;
+  final int? maxHeartRateBpm;
 
   bool get isInProgress => finishedAt == null;
   int get completedSets => setLogs.where((s) => s.completed).length;
@@ -1251,12 +1375,18 @@ class WorkoutSession {
     int? defaultRestSeconds,
     int? restSeconds,
     String? dayLabel,
+    DateTime? startedAt,
+    List<String>? exerciseOrder,
+    int? exerciseIndex,
+    String? phase,
+    int? avgHeartRateBpm,
+    int? maxHeartRateBpm,
   }) {
     return WorkoutSession(
       id: id,
       routineId: routineId,
       routineName: routineName,
-      startedAt: startedAt,
+      startedAt: startedAt ?? this.startedAt,
       finishedAt: finishedAt ?? this.finishedAt,
       setLogs: setLogs ?? this.setLogs,
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
@@ -1264,22 +1394,32 @@ class WorkoutSession {
       defaultRestSeconds: defaultRestSeconds ?? this.defaultRestSeconds,
       restSeconds: restSeconds ?? this.restSeconds,
       dayLabel: dayLabel ?? this.dayLabel,
+      exerciseOrder: exerciseOrder ?? this.exerciseOrder,
+      exerciseIndex: exerciseIndex ?? this.exerciseIndex,
+      phase: phase ?? this.phase,
+      avgHeartRateBpm: avgHeartRateBpm ?? this.avgHeartRateBpm,
+      maxHeartRateBpm: maxHeartRateBpm ?? this.maxHeartRateBpm,
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'routineId': routineId,
-        'routineName': routineName,
-        'startedAt': startedAt.toIso8601String(),
-        'finishedAt': finishedAt?.toIso8601String(),
-        'setLogs': setLogs.map((s) => s.toMap()).toList(),
-        'elapsedSeconds': elapsedSeconds,
-        'estimatedCalories': estimatedCalories,
-        'defaultRestSeconds': defaultRestSeconds,
-        'restSeconds': restSeconds,
-        if (dayLabel != null) 'dayLabel': dayLabel,
-      };
+    'id': id,
+    'routineId': routineId,
+    'routineName': routineName,
+    'startedAt': startedAt.toIso8601String(),
+    'finishedAt': finishedAt?.toIso8601String(),
+    'setLogs': setLogs.map((s) => s.toMap()).toList(),
+    'elapsedSeconds': elapsedSeconds,
+    'estimatedCalories': estimatedCalories,
+    'defaultRestSeconds': defaultRestSeconds,
+    'restSeconds': restSeconds,
+    if (dayLabel != null) 'dayLabel': dayLabel,
+    'exerciseOrder': exerciseOrder,
+    'exerciseIndex': exerciseIndex,
+    'phase': phase,
+    if (avgHeartRateBpm != null) 'avgHeartRateBpm': avgHeartRateBpm,
+    if (maxHeartRateBpm != null) 'maxHeartRateBpm': maxHeartRateBpm,
+  };
 
   factory WorkoutSession.fromMap(Map<dynamic, dynamic> map) {
     return WorkoutSession(
@@ -1299,6 +1439,243 @@ class WorkoutSession {
       defaultRestSeconds: (map['defaultRestSeconds'] as num?)?.toInt() ?? 90,
       restSeconds: (map['restSeconds'] as num?)?.toInt() ?? 0,
       dayLabel: map['dayLabel'] as String?,
+      exerciseOrder: List<String>.from(
+        map['exerciseOrder'] as List? ?? const [],
+      ),
+      exerciseIndex: (map['exerciseIndex'] as num?)?.toInt() ?? 0,
+      phase: (map['phase'] as String?) ?? 'workout',
+      avgHeartRateBpm: (map['avgHeartRateBpm'] as num?)?.toInt(),
+      maxHeartRateBpm: (map['maxHeartRateBpm'] as num?)?.toInt(),
     );
   }
+}
+
+/// Sleep, heart rate and distance read from Health Connect / Apple Health
+/// for one day. Every value is optional: null means Health had no data, and
+/// the app shows nothing rather than a made-up number.
+class HealthVitalsSnapshot {
+  const HealthVitalsSnapshot({
+    required this.dateKey,
+    required this.updatedAt,
+    this.avgHeartRateBpm,
+    this.restingHeartRateBpm,
+    this.sleepMinutes,
+    this.healthDistanceKm,
+    this.latestHeartRateBpm,
+    this.latestHeartRateAt,
+    this.minHeartRateBpm,
+    this.maxHeartRateBpm,
+    this.heartRateReadings,
+    this.sources = const [],
+    this.heartRateSeries = const [],
+  });
+
+  /// Today's heart rate, averaged per 5 minutes, for the graph.
+  final List<(DateTime, int)> heartRateSeries;
+
+  final String dateKey;
+  final DateTime updatedAt;
+
+  /// The newest heart rate reading today and when it was taken.
+  final int? latestHeartRateBpm;
+  final DateTime? latestHeartRateAt;
+  final int? minHeartRateBpm;
+  final int? maxHeartRateBpm;
+
+  /// How many heart rate readings Health had today.
+  final int? heartRateReadings;
+
+  /// Apps that wrote the data (e.g. Noise, Samsung Health).
+  final List<String> sources;
+  final int? avgHeartRateBpm;
+  final int? restingHeartRateBpm;
+
+  /// Last night's sleep, counted on the day you woke up.
+  final int? sleepMinutes;
+  final double? healthDistanceKm;
+
+  bool get hasHeartRate =>
+      avgHeartRateBpm != null ||
+      restingHeartRateBpm != null ||
+      latestHeartRateBpm != null;
+  bool get hasSleep => sleepMinutes != null;
+  bool get hasAnyData => hasHeartRate || hasSleep || healthDistanceKm != null;
+
+  Map<String, dynamic> toMap() => {
+    'dateKey': dateKey,
+    'updatedAt': updatedAt.toIso8601String(),
+    if (avgHeartRateBpm != null) 'avgHeartRateBpm': avgHeartRateBpm,
+    if (restingHeartRateBpm != null) 'restingHeartRateBpm': restingHeartRateBpm,
+    if (sleepMinutes != null) 'sleepMinutes': sleepMinutes,
+    if (healthDistanceKm != null) 'healthDistanceKm': healthDistanceKm,
+    if (latestHeartRateBpm != null) 'latestHeartRateBpm': latestHeartRateBpm,
+    if (latestHeartRateAt != null)
+      'latestHeartRateAt': latestHeartRateAt!.toIso8601String(),
+    if (minHeartRateBpm != null) 'minHeartRateBpm': minHeartRateBpm,
+    if (maxHeartRateBpm != null) 'maxHeartRateBpm': maxHeartRateBpm,
+    if (heartRateReadings != null) 'heartRateReadings': heartRateReadings,
+    if (sources.isNotEmpty) 'sources': sources,
+    if (heartRateSeries.isNotEmpty)
+      'heartRateSeries': [
+        for (final (t, b) in heartRateSeries) [t.toIso8601String(), b],
+      ],
+  };
+
+  factory HealthVitalsSnapshot.fromMap(Map<dynamic, dynamic> map) {
+    int? positiveInt(Object? v) {
+      final n = (v as num?)?.round();
+      return n != null && n > 0 ? n : null;
+    }
+
+    final km = (map['healthDistanceKm'] as num?)?.toDouble();
+    return HealthVitalsSnapshot(
+      dateKey: map['dateKey'] as String,
+      updatedAt:
+          DateTime.tryParse(map['updatedAt'] as String? ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      avgHeartRateBpm: positiveInt(map['avgHeartRateBpm']),
+      restingHeartRateBpm: positiveInt(map['restingHeartRateBpm']),
+      sleepMinutes: positiveInt(map['sleepMinutes']),
+      healthDistanceKm: km != null && km > 0 ? km : null,
+      latestHeartRateBpm: positiveInt(map['latestHeartRateBpm']),
+      latestHeartRateAt: DateTime.tryParse(
+        map['latestHeartRateAt'] as String? ?? '',
+      ),
+      minHeartRateBpm: positiveInt(map['minHeartRateBpm']),
+      maxHeartRateBpm: positiveInt(map['maxHeartRateBpm']),
+      heartRateReadings: positiveInt(map['heartRateReadings']),
+      sources: List<String>.from(map['sources'] as List? ?? const []),
+      heartRateSeries: [
+        for (final p in (map['heartRateSeries'] as List? ?? const []))
+          if (p is List &&
+              p.length == 2 &&
+              DateTime.tryParse('${p[0]}') != null &&
+              p[1] is num)
+            (DateTime.parse('${p[0]}'), (p[1] as num).round()),
+      ],
+    );
+  }
+}
+
+/// One food inside a saved diet meal, with its nutrition already worked out
+/// for the chosen servings and oil, so logging it later needs no lookup.
+class DietMealItem {
+  const DietMealItem({
+    required this.foodId,
+    required this.foodName,
+    required this.servingLabel,
+    required this.servings,
+    required this.calories,
+    required this.proteinG,
+    required this.carbsG,
+    required this.fatG,
+    this.oilLevel,
+    this.proteinQuality = ProteinQuality.incomplete,
+  });
+
+  final String foodId;
+  final String foodName;
+  final String servingLabel;
+  final double servings;
+  final OilLevel? oilLevel;
+  final double calories;
+  final double proteinG;
+  final double carbsG;
+  final double fatG;
+  final ProteinQuality proteinQuality;
+
+  Map<String, dynamic> toMap() => {
+    'foodId': foodId,
+    'foodName': foodName,
+    'servingLabel': servingLabel,
+    'servings': servings,
+    if (oilLevel != null) 'oilLevel': oilLevel!.name,
+    'calories': calories,
+    'proteinG': proteinG,
+    'carbsG': carbsG,
+    'fatG': fatG,
+    'proteinQuality': proteinQuality.name,
+  };
+
+  factory DietMealItem.fromMap(Map<dynamic, dynamic> map) {
+    double n(String k) => (map[k] as num?)?.toDouble() ?? 0;
+    final oil = map['oilLevel'] as String?;
+    return DietMealItem(
+      foodId: map['foodId'] as String,
+      foodName: (map['foodName'] as String?) ?? 'Food',
+      servingLabel: (map['servingLabel'] as String?) ?? '1 serving',
+      servings: (map['servings'] as num?)?.toDouble() ?? 1,
+      oilLevel: oil == null
+          ? null
+          : OilLevel.values.firstWhere(
+              (o) => o.name == oil,
+              orElse: () => OilLevel.normal,
+            ),
+      calories: n('calories'),
+      proteinG: n('proteinG'),
+      carbsG: n('carbsG'),
+      fatG: n('fatG'),
+      proteinQuality: ProteinQuality.values.firstWhere(
+        (q) => q.name == map['proteinQuality'],
+        orElse: () => ProteinQuality.incomplete,
+      ),
+    );
+  }
+}
+
+/// A meal the person built once and can log again in one tap, any day.
+class SavedMealPlan {
+  const SavedMealPlan({
+    required this.id,
+    required this.name,
+    required this.mealSlot,
+    required this.items,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String name;
+  final MealSlot mealSlot;
+  final List<DietMealItem> items;
+  final DateTime createdAt;
+
+  double get calories => items.fold(0, (s, i) => s + i.calories);
+  double get proteinG => items.fold(0, (s, i) => s + i.proteinG);
+  double get carbsG => items.fold(0, (s, i) => s + i.carbsG);
+  double get fatG => items.fold(0, (s, i) => s + i.fatG);
+
+  SavedMealPlan copyWith({
+    String? name,
+    MealSlot? mealSlot,
+    List<DietMealItem>? items,
+  }) => SavedMealPlan(
+    id: id,
+    name: name ?? this.name,
+    mealSlot: mealSlot ?? this.mealSlot,
+    items: items ?? this.items,
+    createdAt: createdAt,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'name': name,
+    'mealSlot': mealSlot.name,
+    'items': items.map((i) => i.toMap()).toList(),
+    'createdAt': createdAt.toIso8601String(),
+  };
+
+  factory SavedMealPlan.fromMap(Map<dynamic, dynamic> map) => SavedMealPlan(
+    id: map['id'] as String,
+    name: (map['name'] as String?) ?? 'My meal',
+    mealSlot: MealSlot.values.firstWhere(
+      (m) => m.name == map['mealSlot'],
+      orElse: () => MealSlot.lunch,
+    ),
+    items: (map['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map(DietMealItem.fromMap)
+        .toList(),
+    createdAt:
+        DateTime.tryParse(map['createdAt'] as String? ?? '') ?? DateTime.now(),
+  );
 }

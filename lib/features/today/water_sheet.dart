@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -9,6 +8,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/widgets/water_fill.dart';
+import '../../core/utils/haptics.dart';
 
 /// Phase 5 Water Tracker modal sheet:
 /// - Living animated WaterFill bottle
@@ -26,9 +26,10 @@ class _WaterTrackerSheetState extends ConsumerState<WaterTrackerSheet> {
   int _customAmountMl = 250;
 
   Future<void> _logWater(int amountMl) async {
-    HapticFeedback.lightImpact();
-    final entry = await ref.read(waterLogProvider.notifier).addWater(amountMl);
-    final profile = ref.read(userProfileProvider);
+    Haptics.light();
+    final waterLog = ref.read(waterLogProvider.notifier);
+    final entry = await waterLog.addWater(amountMl);
+    final unitSystem = ref.read(userProfileProvider).unitSystem;
 
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -37,16 +38,17 @@ class _WaterTrackerSheetState extends ConsumerState<WaterTrackerSheet> {
       SnackBar(
         duration: const Duration(seconds: 5),
         content: Text(
-          'Water logged (${UnitConverter.formatWater(amountMl, profile.unitSystem)})',
+          'Water logged (${UnitConverter.formatWater(amountMl, unitSystem)})',
         ),
         action: SnackBarAction(
           label: 'Undo',
-          onPressed: () {
-            ref.read(waterLogProvider.notifier).removeEntry(entry.id);
-          },
+          // The notifier outlives this sheet, which closes right below.
+          onPressed: () => waterLog.removeEntry(entry.id),
         ),
       ),
     );
+    // Logged: close the sheet instead of leaving it open.
+    Navigator.of(context).pop();
   }
 
   Future<void> _editPresetChip(int index, int currentMl) async {
@@ -146,8 +148,11 @@ class _WaterTrackerSheetState extends ConsumerState<WaterTrackerSheet> {
                           _editPresetChip(i, profile.waterPresetsMl[i]),
                       child: FilledButton.tonalIcon(
                         onPressed: () => _logWater(profile.waterPresetsMl[i]),
-                        icon: Icon(LucideIcons.droplets,
-                            size: 18, color: fit.water),
+                        icon: Icon(
+                          LucideIcons.droplets,
+                          size: 18,
+                          color: fit.water,
+                        ),
                         label: Text(
                           '+${UnitConverter.formatWater(profile.waterPresetsMl[i], profile.unitSystem)}',
                         ),
@@ -170,17 +175,16 @@ class _WaterTrackerSheetState extends ConsumerState<WaterTrackerSheet> {
                         shape: const CircleBorder(),
                         padding: EdgeInsets.zero,
                       ),
-                      child: const Icon(LucideIcons.minus,
-                          semanticLabel: 'Decrease water amount'),
+                      child: const Icon(
+                        LucideIcons.minus,
+                        semanticLabel: 'Decrease water amount',
+                      ),
                     ),
                   ),
                   const SizedBox(width: Gap.lg),
                   Column(
                     children: [
-                      Text(
-                        '$_customAmountMl',
-                        style: text.displaySmall,
-                      ),
+                      Text('$_customAmountMl', style: text.displaySmall),
                       Text('ml', style: text.labelSmall),
                     ],
                   ),
@@ -196,8 +200,10 @@ class _WaterTrackerSheetState extends ConsumerState<WaterTrackerSheet> {
                         shape: const CircleBorder(),
                         padding: EdgeInsets.zero,
                       ),
-                      child: const Icon(LucideIcons.plus,
-                          semanticLabel: 'Increase water amount'),
+                      child: const Icon(
+                        LucideIcons.plus,
+                        semanticLabel: 'Increase water amount',
+                      ),
                     ),
                   ),
                 ],
@@ -214,15 +220,22 @@ class _WaterTrackerSheetState extends ConsumerState<WaterTrackerSheet> {
                 const SizedBox(height: Gap.lg),
                 Text("Today's entries", style: text.titleMedium),
                 const SizedBox(height: Gap.xs),
-                ...logs.take(5).map(
+                ...logs
+                    .take(5)
+                    .map(
                       (entry) => ListTile(
                         contentPadding: EdgeInsets.zero,
                         dense: true,
-                        leading: Icon(LucideIcons.droplets,
-                            color: fit.water, size: 18),
+                        leading: Icon(
+                          LucideIcons.droplets,
+                          color: fit.water,
+                          size: 18,
+                        ),
                         title: Text(
                           UnitConverter.formatWater(
-                              entry.amountMl, profile.unitSystem),
+                            entry.amountMl,
+                            profile.unitSystem,
+                          ),
                         ),
                         subtitle: Text(
                           DateFormat.jm().format(entry.loggedAt),

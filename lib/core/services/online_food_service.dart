@@ -104,8 +104,8 @@ abstract final class OnlineFoodParsers {
     final factor = grams / 100;
     final label = usePerServing
         ? (servingText != null && servingText.isNotEmpty
-            ? servingText
-            : '${servingGrams!.round()} g')
+              ? servingText
+              : '${servingGrams!.round()} g')
         : '100 g';
 
     final food = FoodItem(
@@ -121,7 +121,8 @@ abstract final class OnlineFoodParsers {
       carbsG: _round1(carbs100 * factor),
       fatG: _round1(fat100 * factor),
       fiberG: _round1(fiber100 * factor),
-      note: 'Open Food Facts${code != null ? ' barcode $code' : ''}. '
+      note:
+          'Open Food Facts${code != null ? ' barcode $code' : ''}. '
           'Community data, not checked by Fit One.',
       isCustom: true,
       approximate: true,
@@ -147,7 +148,8 @@ abstract final class OnlineFoodParsers {
     double? value(int id) {
       for (final raw in nutrients) {
         if (raw is! Map) continue;
-        final nid = (raw['nutrientId'] as num?)?.toInt() ??
+        final nid =
+            (raw['nutrientId'] as num?)?.toInt() ??
             ((raw['nutrient'] as Map?)?['id'] as num?)?.toInt();
         if (nid == id) return _num(raw['value'] ?? raw['amount']);
       }
@@ -175,7 +177,8 @@ abstract final class OnlineFoodParsers {
       carbsG: _round1(carbs),
       fatG: _round1(fat),
       fiberG: _round1(fiber),
-      note: 'USDA FoodData Central ${item['dataType'] ?? ''} #$fdcId, '
+      note:
+          'USDA FoodData Central ${item['dataType'] ?? ''} #$fdcId, '
           'values per 100 g.',
       isCustom: true,
       approximate: true,
@@ -208,16 +211,17 @@ class OpenFoodFactsSource implements OnlineFoodSource {
   static const _fields =
       'code,product_name,brands,serving_size,serving_quantity,nutriments';
   // Open Food Facts asks apps to identify themselves. Generic name only.
-  static const _headers = {'User-Agent': 'FitOne-Android/1.0'};
+  static const headers = {'User-Agent': 'FitOne-Android/1.0'};
 
   Future<OnlineLookup> _get(
     Uri uri,
     List<OnlineFoodResult> Function(Map<String, dynamic>) parse,
   ) async {
     try {
-      final res =
-          await _client.get(uri, headers: _headers).timeout(timeout);
-      if (res.statusCode == 404) return const OnlineLookup(OnlineStatus.notFound);
+      final res = await _client.get(uri, headers: headers).timeout(timeout);
+      if (res.statusCode == 404) {
+        return const OnlineLookup(OnlineStatus.notFound);
+      }
       if (res.statusCode != 200) return const OnlineLookup(OnlineStatus.error);
       final body = jsonDecode(utf8.decode(res.bodyBytes));
       if (body is! Map<String, dynamic>) {
@@ -253,7 +257,10 @@ class OpenFoodFactsSource implements OnlineFoodSource {
       if (body['status'] != 1) return const [];
       final product = body['product'];
       if (product is! Map) return const [];
-      final r = OnlineFoodParsers.parseOpenFoodFacts({...product, 'code': code});
+      final r = OnlineFoodParsers.parseOpenFoodFacts({
+        ...product,
+        'code': code,
+      });
       return r == null ? const [] : [r];
     });
   }
@@ -284,9 +291,85 @@ class OpenFoodFactsSource implements OnlineFoodSource {
   }
 }
 
-/// USDA FoodData Central. Needs a free API key from api.data.gov, passed at
-/// build time: `--dart-define=USDA_API_KEY=...`. Without a key this source is
-/// not used.
+/// Open Food Facts "Search-a-licious": a full-text index over the same data.
+/// It copes with word order and partial words much better than the classic
+/// search, so dishes like "chicken mandi" or "shawarma" show up.
+class OpenFoodFactsTextSource implements OnlineFoodSource {
+  OpenFoodFactsTextSource({
+    http.Client? client,
+    this.timeout = const Duration(seconds: 10),
+  }) : _client = client ?? http.Client();
+
+  final http.Client _client;
+  final Duration timeout;
+
+  @override
+  String get name => 'Open Food Facts (text search)';
+
+  @override
+  Future<OnlineLookup> lookupBarcode(String barcode) =>
+      Future.value(const OnlineLookup(OnlineStatus.notFound));
+
+  /// Hits list brands as `["xx:Brand"]`; the parser wants one plain string.
+  static Map<dynamic, dynamic> normaliseHit(Map<dynamic, dynamic> hit) {
+    final brands = hit['brands'];
+    String? brand;
+    if (brands is List && brands.isNotEmpty) {
+      brand = brands.first.toString();
+    } else if (brands is String) {
+      brand = brands.split(',').first;
+    }
+    if (brand != null) brand = brand.replaceFirst(RegExp(r'^[a-z]{2}:'), '');
+    final productName = hit['product_name'];
+    return {
+      ...hit,
+      'brands': brand,
+      'product_name': productName is String ? productName : null,
+    };
+  }
+
+  @override
+  Future<OnlineLookup> search(String query) async {
+    final q = query.trim();
+    if (q.length < 2) return const OnlineLookup(OnlineStatus.notFound);
+    final uri = Uri.https('search.openfoodfacts.org', '/search', {
+      'q': q,
+      'page_size': '15',
+      'fields':
+          'code,product_name,brands,serving_size,serving_quantity,nutriments',
+    });
+    try {
+      final res = await _client
+          .get(uri, headers: OpenFoodFactsSource.headers)
+          .timeout(timeout);
+      if (res.statusCode != 200) return const OnlineLookup(OnlineStatus.error);
+      final body = jsonDecode(utf8.decode(res.bodyBytes));
+      final hits = body is Map ? body['hits'] : null;
+      if (hits is! List) return const OnlineLookup(OnlineStatus.error);
+      final results = hits
+          .whereType<Map>()
+          .map(normaliseHit)
+          .map(OnlineFoodParsers.parseOpenFoodFacts)
+          .whereType<OnlineFoodResult>()
+          .toList();
+      return results.isEmpty
+          ? const OnlineLookup(OnlineStatus.notFound)
+          : OnlineLookup(OnlineStatus.found, results);
+    } on SocketException {
+      return const OnlineLookup(OnlineStatus.offline);
+    } on http.ClientException {
+      return const OnlineLookup(OnlineStatus.offline);
+    } on TimeoutException {
+      return const OnlineLookup(OnlineStatus.offline);
+    } catch (_) {
+      return const OnlineLookup(OnlineStatus.error);
+    }
+  }
+}
+
+/// USDA FoodData Central. Needs a free API key from api.data.gov, typed in
+/// Settings or passed at build time (`--dart-define=USDA_API_KEY=...`).
+/// Without a key this source is not used.
 class UsdaFoodSource implements OnlineFoodSource {
   UsdaFoodSource({
     required this.apiKey,
@@ -312,17 +395,27 @@ class UsdaFoodSource implements OnlineFoodSource {
   Future<OnlineLookup> search(String query) async {
     final q = query.trim();
     if (q.length < 2) return const OnlineLookup(OnlineStatus.notFound);
-    final uri = Uri.https('api.nal.usda.gov', '/fdc/v1/foods/search', {
-      'api_key': apiKey,
+    // The key goes in a header (api.data.gov's X-Api-Key), not the URL, so
+    // it never shows up in URLs, proxies or server logs. HTTPS encrypts it.
+    final uri = Uri.https('api.nal.usda.gov', '/fdc/v1/foods/search');
+    // POST takes the data types as a JSON list ("Survey (FNDDS)" has mixed
+    // dishes such as biryani, lassi and noodles).
+    final body = jsonEncode({
       'query': q,
-      'pageSize': '15',
-      'dataType': 'Foundation,SR Legacy',
+      'pageSize': 15,
+      'dataType': ['Foundation', 'SR Legacy', 'Survey (FNDDS)'],
     });
     try {
-      final res = await _client.get(uri).timeout(timeout);
+      final res = await _client
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json', 'X-Api-Key': apiKey},
+            body: body,
+          )
+          .timeout(timeout);
       if (res.statusCode != 200) return const OnlineLookup(OnlineStatus.error);
-      final body = jsonDecode(utf8.decode(res.bodyBytes));
-      final foods = body is Map ? body['foods'] : null;
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      final foods = decoded is Map ? decoded['foods'] : null;
       if (foods is! List) return const OnlineLookup(OnlineStatus.error);
       final results = foods
           .whereType<Map>()
@@ -371,14 +464,127 @@ class CompositeOnlineFoodSource implements OnlineFoodSource {
   @override
   Future<OnlineLookup> search(String query) async {
     final lookups = await Future.wait(sources.map((s) => s.search(query)));
-    final merged = [for (final l in lookups) ...l.results];
-    if (merged.isNotEmpty) return OnlineLookup(OnlineStatus.found, merged);
-    if (lookups.any((l) => l.status == OnlineStatus.offline)) {
-      return const OnlineLookup(OnlineStatus.offline);
+    return mergeLookups(lookups);
+  }
+}
+
+/// Joins lookups in order, drops repeats (same name and calories) and keeps
+/// the best [limit]. Offline wins over error, which wins over "not found".
+OnlineLookup mergeLookups(List<OnlineLookup> lookups, {int limit = 30}) {
+  final seen = <String>{};
+  final merged = <OnlineFoodResult>[];
+  for (final l in lookups) {
+    for (final r in l.results) {
+      final key =
+          '${r.food.name.toLowerCase().trim()}|${r.food.calories.round()}';
+      if (seen.add(key)) merged.add(r);
     }
-    if (lookups.every((l) => l.status == OnlineStatus.error)) {
-      return const OnlineLookup(OnlineStatus.error);
-    }
-    return const OnlineLookup(OnlineStatus.notFound);
+  }
+  if (merged.length > limit) merged.removeRange(limit, merged.length);
+  if (merged.isNotEmpty) return OnlineLookup(OnlineStatus.found, merged);
+  if (lookups.any((l) => l.status == OnlineStatus.offline)) {
+    return const OnlineLookup(OnlineStatus.offline);
+  }
+  if (lookups.isNotEmpty &&
+      lookups.every((l) => l.status == OnlineStatus.error)) {
+    return const OnlineLookup(OnlineStatus.error);
+  }
+  return const OnlineLookup(OnlineStatus.notFound);
+}
+
+/// Malayalam / Manglish words and their English names, so "avil milk" also
+/// searches "poha milk" and "kozhi biryani" also searches "chicken biryani".
+const Map<String, String> _englishWords = {
+  'avil': 'poha',
+  'aval': 'poha',
+  'kozhi': 'chicken',
+  'koli': 'chicken',
+  'meen': 'fish',
+  'mutta': 'egg',
+  'muttai': 'egg',
+  'erachi': 'meat',
+  'pothu': 'beef',
+  'aadu': 'mutton',
+  'pandi': 'pork',
+  'chemmeen': 'prawn',
+  'konchu': 'prawn',
+  'njandu': 'crab',
+  'koonthal': 'squid',
+  'pazham': 'banana',
+  'chor': 'rice',
+  'choru': 'rice',
+  'ari': 'rice',
+  'kappa': 'tapioca',
+  'paal': 'milk',
+  'pal': 'milk',
+  'thairu': 'curd',
+  'tairu': 'curd',
+  'moru': 'buttermilk',
+  'chaya': 'tea',
+  'kappi': 'coffee',
+  'payasam': 'kheer',
+  'parippu': 'dal',
+  'cherupayar': 'green gram',
+  'kadala': 'chickpea',
+  'thenga': 'coconut',
+  'nei': 'ghee',
+  'kuzhi': 'pit',
+  'mandhi': 'mandi',
+  'shavarma': 'shawarma',
+  'biriyani': 'biryani',
+};
+
+/// Spellings of [query] worth trying online, most literal first (at most
+/// [max]). Online databases are spelled in English and by label, so
+/// "chicken mandhi" is also tried as "chicken mandi".
+List<String> onlineQueryVariants(String query, {int max = 3}) {
+  final q = query.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  if (q.length < 2) return const [];
+  final out = <String>[q];
+  void add(String v) {
+    final t = v.trim();
+    if (t.length >= 2 && !out.contains(t)) out.add(t);
+  }
+
+  String simplify(String v) => v
+      .replaceAll('dh', 'd')
+      .replaceAll('th', 't')
+      .replaceAll('bh', 'b')
+      .replaceAll('kh', 'k')
+      .replaceAll('gh', 'g')
+      .replaceAll('ph', 'f')
+      .replaceAll('ee', 'i')
+      .replaceAll('oo', 'u')
+      .replaceAll('aa', 'a')
+      .replaceAllMapped(RegExp(r'([a-z])\1+'), (m) => m.group(1)!);
+
+  final words = q.split(' ');
+  final english = [for (final w in words) _englishWords[w] ?? w].join(' ');
+  add(english);
+  add(simplify(q));
+  add(simplify(english));
+  return out.length > max ? out.sublist(0, max) : out;
+}
+
+/// Runs the search once per spelling from [onlineQueryVariants] and merges.
+/// Barcodes pass straight through.
+class VariantFoodSource implements OnlineFoodSource {
+  VariantFoodSource(this.inner);
+
+  final OnlineFoodSource inner;
+
+  @override
+  String get name => inner.name;
+
+  @override
+  Future<OnlineLookup> lookupBarcode(String barcode) =>
+      inner.lookupBarcode(barcode);
+
+  @override
+  Future<OnlineLookup> search(String query) async {
+    final variants = onlineQueryVariants(query);
+    if (variants.isEmpty) return const OnlineLookup(OnlineStatus.notFound);
+    final lookups = await Future.wait(variants.map(inner.search));
+    return mergeLookups(lookups);
   }
 }

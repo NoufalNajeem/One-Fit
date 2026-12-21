@@ -1,14 +1,16 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/providers/ble_provider.dart';
 import '../../core/providers/fit_providers.dart';
+import '../../core/services/ble_sensor_service.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/unit_converter.dart';
 import 'water_sheet.dart';
+import '../../core/utils/haptics.dart';
 
 /// Quick-add action sheet opened from the Today / Nutrition FloatingActionButton.
 class QuickAddSheet extends ConsumerWidget {
@@ -37,6 +39,7 @@ class QuickAddSheet extends ConsumerWidget {
               subtitle: 'Search foods or add a custom meal',
               onTap: () {
                 Navigator.pop(context);
+                ref.read(foodSearchRequestProvider.notifier).request();
                 ref.read(navTabProvider.notifier).select(1);
               },
             ),
@@ -79,9 +82,11 @@ class QuickAddSheet extends ConsumerWidget {
               icon: LucideIcons.dumbbell,
               color: fit.steps,
               title: 'Start workout',
-              subtitle: 'Open routines and exercise library',
+              subtitle: 'Today\'s plan or a custom workout',
               onTap: () {
+                // The Workouts tab opens its Start choices straight away.
                 Navigator.pop(context);
+                ref.read(startWorkoutRequestProvider.notifier).request();
                 ref.read(navTabProvider.notifier).select(2);
               },
             ),
@@ -162,7 +167,7 @@ class _WeightLogSheetState extends ConsumerState<WeightLogSheet> {
     final dateFmt = DateFormat.MMMEd();
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -177,8 +182,9 @@ class _WeightLogSheetState extends ConsumerState<WeightLogSheet> {
                     final picked = await showDatePicker(
                       context: context,
                       initialDate: _selectedDate,
-                      firstDate:
-                          DateTime.now().subtract(const Duration(days: 365)),
+                      firstDate: DateTime.now().subtract(
+                        const Duration(days: 365),
+                      ),
                       lastDate: DateTime.now(),
                     );
                     if (picked != null) setState(() => _selectedDate = picked);
@@ -188,6 +194,7 @@ class _WeightLogSheetState extends ConsumerState<WeightLogSheet> {
                 ),
               ],
             ),
+            const _ScaleReadingCard(),
             const SizedBox(height: Gap.lg),
             Center(
               child: Text(
@@ -210,8 +217,10 @@ class _WeightLogSheetState extends ConsumerState<WeightLogSheet> {
                       shape: const CircleBorder(),
                       padding: EdgeInsets.zero,
                     ),
-                    child: const Icon(LucideIcons.minus,
-                        semanticLabel: 'Decrease weight'),
+                    child: const Icon(
+                      LucideIcons.minus,
+                      semanticLabel: 'Decrease weight',
+                    ),
                   ),
                 ),
                 const SizedBox(width: Gap.md),
@@ -236,8 +245,10 @@ class _WeightLogSheetState extends ConsumerState<WeightLogSheet> {
                       shape: const CircleBorder(),
                       padding: EdgeInsets.zero,
                     ),
-                    child: const Icon(LucideIcons.plus,
-                        semanticLabel: 'Increase weight'),
+                    child: const Icon(
+                      LucideIcons.plus,
+                      semanticLabel: 'Increase weight',
+                    ),
                   ),
                 ),
               ],
@@ -247,7 +258,7 @@ class _WeightLogSheetState extends ConsumerState<WeightLogSheet> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: () async {
-                  HapticFeedback.lightImpact();
+                  Haptics.light();
                   final key = DateFormat('yyyy-MM-dd').format(_selectedDate);
                   await ref
                       .read(weightEntriesProvider.notifier)
@@ -265,5 +276,105 @@ class _WeightLogSheetState extends ConsumerState<WeightLogSheet> {
         ),
       ),
     );
+  }
+}
+
+/// A live reading from a paired Bluetooth scale, saved with one tap. With a
+/// scale paired before but not connected, offers a one-tap reconnect.
+class _ScaleReadingCard extends ConsumerWidget {
+  const _ScaleReadingCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = context.text;
+    final fit = context.fit;
+    final ble = ref.watch(bleDevicesProvider);
+    final scale = ble.scale;
+    final reading = ble.weight;
+    final units = ref.watch(userProfileProvider).unitSystem;
+    final notifier = ref.read(bleDevicesProvider.notifier);
+    if (!ref.watch(bluetoothEnabledProvider)) return const SizedBox.shrink();
+
+    if (reading != null) {
+      final value = UnitConverter.formatWeight(reading.weightKg, units);
+      return Padding(
+        padding: const EdgeInsets.only(top: Gap.md),
+        child: Card(
+          child: Padding(
+            padding: Insets.card,
+            child: Row(
+              children: [
+                Icon(LucideIcons.scale, color: fit.accentText),
+                const SizedBox(width: Gap.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(value, style: text.titleLarge),
+                      Text(
+                        'From ${scale.deviceName ?? scale.savedName ?? 'your scale'}',
+                        style: text.labelSmall,
+                      ),
+                    ],
+                  ),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    Haptics.light();
+                    await ref
+                        .read(weightEntriesProvider.notifier)
+                        .logWeight(
+                          weightKg: reading.weightKg,
+                          dateKey: DateFormat('yyyy-MM-dd')
+                              .format(DateTime.now()),
+                        );
+                    notifier.clearWeight();
+                    if (!context.mounted) return;
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Saved $value from your scale')),
+                    );
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    if (scale.isConnected) {
+      return Padding(
+        padding: const EdgeInsets.only(top: Gap.sm),
+        child: Row(
+          children: [
+            Icon(LucideIcons.bluetoothConnected, size: 16, color: fit.steps),
+            const SizedBox(width: Gap.xs),
+            Expanded(
+              child: Text(
+                'Scale connected. Step on it to read your weight.',
+                style: text.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (scale.savedId != null) {
+      final busy = scale.status == BleLinkStatus.connecting;
+      return Padding(
+        padding: const EdgeInsets.only(top: Gap.xs),
+        child: TextButton.icon(
+          onPressed: busy
+              ? null
+              : () => notifier.reconnect(BleDeviceKind.scale),
+          icon: const Icon(LucideIcons.bluetooth, size: 16),
+          label: Text(
+            busy ? 'Connecting…' : 'Connect ${scale.savedName ?? 'scale'}',
+          ),
+        ),
+      );
+    }
+    return const SizedBox.shrink();
   }
 }

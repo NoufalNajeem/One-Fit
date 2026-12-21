@@ -29,10 +29,17 @@ final allFoodsProvider = Provider<AsyncValue<List<FoodItem>>>((ref) {
       // Prioritize Kerala items first while preserving custom foods at the top.
       final customPart = all.where((f) => f.isCustom).toList();
       final keralaPart = all
-          .where((f) => !f.isCustom && (f.cuisine == 'kerala' || f.category == 'Kerala'))
+          .where(
+            (f) =>
+                !f.isCustom &&
+                (f.cuisine == 'kerala' || f.category == 'Kerala'),
+          )
           .toList();
       final restPart = all
-          .where((f) => !f.isCustom && f.cuisine != 'kerala' && f.category != 'Kerala')
+          .where(
+            (f) =>
+                !f.isCustom && f.cuisine != 'kerala' && f.category != 'Kerala',
+          )
           .toList();
       return [...customPart, ...keralaPart, ...restPart];
     }
@@ -83,7 +90,11 @@ const List<FoodCombo> keralaFoodCombos = [
     name: 'Matta rice + meen curry + thoran',
     subtitle: 'Balanced Kerala lunch with complete fish protein',
     mealSlot: MealSlot.lunch,
-    itemIds: ['kerala_matta_rice', 'kerala_meen_curry', 'kerala_cabbage_thoran'],
+    itemIds: [
+      'kerala_matta_rice',
+      'kerala_meen_curry',
+      'kerala_cabbage_thoran',
+    ],
   ),
   FoodCombo(
     id: 'combo_kappa_meen',
@@ -163,18 +174,23 @@ final frequentFoodsProvider = Provider<List<FoodItem>>((ref) {
   }
   final sortedIds = counts.keys.toList()
     ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
-  return sortedIds
-      .map((id) => byId[id])
-      .whereType<FoodItem>()
-      .take(6)
-      .toList();
+  return sortedIds.map((id) => byId[id]).whereType<FoodItem>().take(6).toList();
 });
 
-final bundledExercisesProvider = FutureProvider<List<Exercise>>((ref) async {
+/// The exercises that ship with the app (read once).
+final shippedExercisesProvider = FutureProvider<List<Exercise>>((ref) async {
   final raw = await rootBundle.loadString('assets/data/exercises.json');
   final decoded = jsonDecode(raw) as List<dynamic>;
   return decoded
       .whereType<Map<dynamic, dynamic>>()
       .map(Exercise.fromMap)
       .toList();
+});
+
+/// Every exercise the person can use: the shipped library plus the ones they
+/// created (listed first, so a new exercise is easy to find).
+final bundledExercisesProvider = FutureProvider<List<Exercise>>((ref) async {
+  final shipped = await ref.watch(shippedExercisesProvider.future);
+  final custom = ref.watch(customExercisesProvider);
+  return [...custom, ...shipped];
 });

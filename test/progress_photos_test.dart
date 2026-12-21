@@ -15,7 +15,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// 1x1 transparent PNG.
 final _png = base64Decode(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+);
 
 class _FakeSource implements PhotoSource {
   _FakeSource(this.path);
@@ -44,7 +45,9 @@ Future<ProviderContainer> _pump(WidgetTester tester, Widget home) async {
       overrides: [
         photoSourceProvider.overrideWithValue(_source),
         photoStoreProvider.overrideWithValue(
-          ProgressPhotoStore(baseDir: () async => Directory('${_tmp.path}/store')),
+          ProgressPhotoStore(
+            baseDir: () async => Directory('${_tmp.path}/store'),
+          ),
         ),
       ],
       child: MaterialApp(theme: AppTheme.dark(), home: home),
@@ -57,7 +60,8 @@ Future<ProviderContainer> _pump(WidgetTester tester, Widget home) async {
 
 Future<void> _settle(WidgetTester tester) async {
   await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 80)));
+    () => Future<void>.delayed(const Duration(milliseconds: 80)),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -65,7 +69,8 @@ Future<void> _settle(WidgetTester tester) async {
 Future<void> _waitUntil(WidgetTester tester, bool Function() done) async {
   for (var i = 0; i < 50 && !done(); i++) {
     await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 40)));
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
     await tester.pump();
   }
   await tester.pumpAndSettle();
@@ -101,15 +106,23 @@ void main() {
     expect(back.angle, PhotoAngle.side);
     expect(back.fileName, 'p1.jpg');
 
-    final profile =
-        UserProfile.initial().copyWith(measurementReminderEnabled: true);
-    expect(UserProfile.fromMap(profile.toMap()).measurementReminderEnabled, isTrue);
-    expect(UserProfile.fromMap(UserProfile.initial().toMap())
-        .measurementReminderEnabled, isFalse);
+    final profile = UserProfile.initial().copyWith(
+      measurementReminderEnabled: true,
+    );
+    expect(
+      UserProfile.fromMap(profile.toMap()).measurementReminderEnabled,
+      isTrue,
+    );
+    expect(
+      UserProfile.fromMap(UserProfile.initial().toMap())
+          .measurementReminderEnabled,
+      isFalse,
+    );
   });
 
-  testWidgets('adding a photo copies the file and saves its metadata',
-      (tester) async {
+  testWidgets('adding a photo copies the file and saves its metadata', (
+    tester,
+  ) async {
     final container = await _pump(tester, const ProgressPhotosScreen());
     expect(find.text('No front photos yet'), findsOneWidget);
 
@@ -120,7 +133,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Choose from gallery'));
     await _waitUntil(
-        tester, () => container.read(progressPhotosProvider).isNotEmpty);
+      tester,
+      () => container.read(progressPhotosProvider).isNotEmpty,
+    );
 
     expect(_source.lastOrigin, PhotoOrigin.gallery);
     final photos = container.read(progressPhotosProvider);
@@ -133,8 +148,9 @@ void main() {
     expect(FitStorage.loadProgressPhotos(), hasLength(1));
   });
 
-  testWidgets('cancelling the picker adds nothing and shows no error',
-      (tester) async {
+  testWidgets('cancelling the picker adds nothing and shows no error', (
+    tester,
+  ) async {
     _source.path = null;
     final container = await _pump(tester, const ProgressPhotosScreen());
     await tester.tap(find.text('Add photo'));
@@ -159,27 +175,32 @@ void main() {
     expect(find.textContaining('Could not add the photo'), findsOneWidget);
   });
 
-  testWidgets('deleting a photo removes the file and the record',
-      (tester) async {
+  testWidgets('deleting a photo removes the file and the record', (
+    tester,
+  ) async {
     final container = await _pump(tester, const ProgressPhotosScreen());
-    final result = await tester.runAsync(() => container
-        .read(progressPhotosProvider.notifier)
-        .add(angle: PhotoAngle.front, origin: PhotoOrigin.gallery));
+    final result = await tester.runAsync(
+      () => container
+          .read(progressPhotosProvider.notifier)
+          .add(angle: PhotoAngle.front, origin: PhotoOrigin.gallery),
+    );
     expect(result, AddPhotoResult.added);
     final photo = container.read(progressPhotosProvider).single;
     final file = File('${_tmp.path}/store/${photo.fileName}');
     expect(file.existsSync(), isTrue);
 
     await tester.runAsync(
-        () => container.read(progressPhotosProvider.notifier).remove(photo));
+      () => container.read(progressPhotosProvider.notifier).remove(photo),
+    );
     await tester.pump();
     expect(container.read(progressPhotosProvider), isEmpty);
     expect(file.existsSync(), isFalse);
     expect(FitStorage.loadProgressPhotos(), isEmpty);
   });
 
-  testWidgets('compare screen shows weight and waist near each photo date',
-      (tester) async {
+  testWidgets('compare screen shows weight and waist near each photo date', (
+    tester,
+  ) async {
     final container = await _pump(tester, const ProgressPhotosScreen());
     final notifier = container.read(progressPhotosProvider.notifier);
     await tester.runAsync(() async {
@@ -191,10 +212,20 @@ void main() {
 
     final first = photos.first;
     await tester.runAsync(() async {
-      await FitStorage.upsertWeightEntry(WeightEntry(
-          dateKey: first.dateKey, weightKg: 66.4, recordedAt: first.recordedAt));
-      await FitStorage.upsertBodyMeasurement(BodyMeasurement(
-          dateKey: first.dateKey, recordedAt: first.recordedAt, waistCm: 91.5));
+      await FitStorage.upsertWeightEntry(
+        WeightEntry(
+          dateKey: first.dateKey,
+          weightKg: 66.4,
+          recordedAt: first.recordedAt,
+        ),
+      );
+      await FitStorage.upsertBodyMeasurement(
+        BodyMeasurement(
+          dateKey: first.dateKey,
+          recordedAt: first.recordedAt,
+          waistCm: 91.5,
+        ),
+      );
     });
     container.invalidate(weightEntriesProvider);
     container.invalidate(bodyMeasurementsProvider);
@@ -215,13 +246,12 @@ void main() {
     expect(find.text('Taken on the same day.'), findsOneWidget);
   });
 
-  testWidgets('delete all data also clears measurements and photos',
-      (tester) async {
+  testWidgets('delete all data also clears measurements and photos', (
+    tester,
+  ) async {
     final container = await _pump(tester, const RecompScreen());
     await tester.runAsync(() async {
-      await container
-          .read(bodyMeasurementsProvider.notifier)
-          .save(waistCm: 90);
+      await container.read(bodyMeasurementsProvider.notifier).save(waistCm: 90);
       await container
           .read(progressPhotosProvider.notifier)
           .add(angle: PhotoAngle.back, origin: PhotoOrigin.gallery);
@@ -231,7 +261,8 @@ void main() {
     expect(file.existsSync(), isTrue);
 
     await tester.runAsync(
-        () => container.read(userProfileProvider.notifier).deleteAllData());
+      () => container.read(userProfileProvider.notifier).deleteAllData(),
+    );
     expect(container.read(bodyMeasurementsProvider), isEmpty);
     expect(container.read(progressPhotosProvider), isEmpty);
     expect(file.existsSync(), isFalse);
@@ -239,13 +270,16 @@ void main() {
 
   testWidgets('weekly reminder switch saves to the profile', (tester) async {
     final container = await _pump(tester, const RecompScreen());
-    expect(container.read(userProfileProvider).measurementReminderEnabled,
-        isFalse);
-    await tester.scrollUntilVisible(
-        find.text('Weekly check-in reminder'), 300);
+    expect(
+      container.read(userProfileProvider).measurementReminderEnabled,
+      isFalse,
+    );
+    await tester.scrollUntilVisible(find.text('Weekly check-in reminder'), 300);
     await tester.tap(find.text('Weekly check-in reminder'));
     await _settle(tester);
-    expect(container.read(userProfileProvider).measurementReminderEnabled,
-        isTrue);
+    expect(
+      container.read(userProfileProvider).measurementReminderEnabled,
+      isTrue,
+    );
   });
 }

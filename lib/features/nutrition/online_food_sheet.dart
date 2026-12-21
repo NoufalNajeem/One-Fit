@@ -25,13 +25,13 @@ Future<FoodItem?> showOnlineFoodSearchSheet(
 
 /// One friendly sentence for each failed outcome.
 String onlineStatusMessage(OnlineStatus status) => switch (status) {
-      OnlineStatus.offline =>
-        'You are offline. Online search needs an internet connection.',
-      OnlineStatus.error =>
-        'The food database did not respond. Try again in a moment.',
-      OnlineStatus.notFound => 'Nothing found online for that search.',
-      OnlineStatus.found => '',
-    };
+  OnlineStatus.offline =>
+    'You are offline. Online search needs an internet connection.',
+  OnlineStatus.error =>
+    'The food database did not respond. Try again in a moment.',
+  OnlineStatus.notFound => 'Nothing found online for that search.',
+  OnlineStatus.found => '',
+};
 
 class _OnlineFoodSheet extends ConsumerStatefulWidget {
   const _OnlineFoodSheet({required this.query});

@@ -114,11 +114,7 @@ class _WaterFillState extends State<WaterFill>
 }
 
 class _WavePainter extends CustomPainter {
-  _WavePainter({
-    required this.level,
-    required this.phase,
-    required this.color,
-  });
+  _WavePainter({required this.level, required this.phase, required this.color});
 
   final double level;
   final double phase;
@@ -133,9 +129,11 @@ class _WavePainter extends CustomPainter {
     Path wave(double shift) {
       final path = Path()..moveTo(0, size.height);
       for (double x = 0; x <= size.width; x += 2) {
-        final y = baseY +
+        final y =
+            baseY +
             math.sin(
-                  (x / size.width * 2 * math.pi) + (phase + shift) * 2 * math.pi,
+                  (x / size.width * 2 * math.pi) +
+                      (phase + shift) * 2 * math.pi,
                 ) *
                 amp;
         path.lineTo(x, y);

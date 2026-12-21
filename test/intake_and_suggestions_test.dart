@@ -19,11 +19,9 @@ NutritionPlan _plan() {
 }
 
 void main() {
-  final foods = (jsonDecode(File('assets/data/foods.json').readAsStringSync())
-          as List)
-      .whereType<Map>()
-      .map(FoodItem.fromMap)
-      .toList();
+  final foods = (jsonDecode(
+    File('assets/data/foods.json').readAsStringSync(),
+  ) as List).whereType<Map>().map(FoodItem.fromMap).toList();
 
   group('over-limit check', () {
     final plan = _plan();
@@ -51,7 +49,10 @@ void main() {
       expect(c.kcalOver, closeTo(180, 0.01));
       expect(c.carbsOverG, closeTo(20, 0.01));
       expect(c.fatOverG, closeTo(14, 0.01));
-      expect(c.message, '180 kcal, 20 g carbs and 14 g fat over today\'s target');
+      expect(
+        c.message,
+        '180 kcal, 20 g carbs and 14 g fat over today\'s target',
+      );
     });
 
     test('a single item reads naturally', () {
@@ -99,32 +100,60 @@ void main() {
   });
 
   group('protein suggestions', () {
-    String names(List<FoodItem> l) => l.map((f) => f.name.toLowerCase()).join(' | ');
+    String names(List<FoodItem> l) =>
+        l.map((f) => f.name.toLowerCase()).join(' | ');
 
-    test('big gap suggests everyday foods, not oily Kerala curries and fries', () {
-      final picks = HealthCalculators.suggestProteinGapFoods(
-          remainingProteinG: 120, foods: foods);
-      final text = names(picks);
-      expect(picks.length, inInclusiveRange(3, 4));
-      expect(text, contains('egg'));
-      expect(text, contains('chicken breast'));
-      expect(text, contains('whey'));
-      expect(text, contains('paneer'));
-      for (final bad in ['ularthiyathu', 'varuthathu', 'fry', 'pollichathu', 'roast']) {
-        expect(text, isNot(contains(bad)));
-      }
-    });
+    test(
+      'big gap suggests everyday foods, not oily Kerala curries and fries',
+      () {
+        final picks = HealthCalculators.suggestProteinGapFoods(
+          remainingProteinG: 120,
+          foods: foods,
+        );
+        final text = names(picks);
+        expect(picks.length, inInclusiveRange(3, 4));
+        expect(text, contains('egg'));
+        expect(text, contains('chicken breast'));
+        expect(text, contains('whey'));
+        expect(text, contains('paneer'));
+        for (final bad in [
+          'ularthiyathu',
+          'varuthathu',
+          'fry',
+          'pollichathu',
+          'roast',
+        ]) {
+          expect(text, isNot(contains(bad)));
+        }
+      },
+    );
 
     test('order is stable: egg, chicken, whey, paneer, soya...', () {
       final picks = HealthCalculators.suggestProteinGapFoods(
-          remainingProteinG: 120, foods: foods, limit: 6);
-      expect(picks.map((f) => f.name.split(',').first.toLowerCase()).take(5).toList(),
-          ['eggs', 'chicken breast', 'whey protein isolate powder', 'paneer (fresh indian cheese)', 'soya chunks']);
+        remainingProteinG: 120,
+        foods: foods,
+        limit: 6,
+      );
+      expect(
+        picks
+            .map((f) => f.name.split(',').first.toLowerCase())
+            .take(5)
+            .toList(),
+        [
+          'eggs',
+          'chicken breast',
+          'whey protein isolate powder',
+          'paneer (fresh indian cheese)',
+          'soya chunks',
+        ],
+      );
     });
 
     test('small gap avoids big overshoots', () {
       final picks = HealthCalculators.suggestProteinGapFoods(
-          remainingProteinG: 8, foods: foods);
+        remainingProteinG: 8,
+        foods: foods,
+      );
       expect(picks, isNotEmpty);
       for (final f in picks) {
         expect(f.proteinG, lessThanOrEqualTo(8 + 10));
@@ -133,33 +162,59 @@ void main() {
 
     test('nothing to suggest when the target is met', () {
       expect(
-          HealthCalculators.suggestProteinGapFoods(
-              remainingProteinG: 0.5, foods: foods),
-          isEmpty);
+        HealthCalculators.suggestProteinGapFoods(
+          remainingProteinG: 0.5,
+          foods: foods,
+        ),
+        isEmpty,
+      );
     });
 
     test('plain soya chunks exist and are marked complete protein', () {
-      final soya = foods.firstWhere((f) => f.name.startsWith('Soya chunks, dry'));
+      final soya = foods.firstWhere(
+        (f) => f.name.startsWith('Soya chunks, dry'),
+      );
       expect(soya.proteinG, greaterThan(14));
       expect(soya.isCompleteProtein, isTrue);
       expect(soya.aliases, contains('meal maker'));
     });
 
-    test('falls back to lean, non-oily foods if the catalog lacks the usual ones', () {
-      final custom = [
-        const FoodItem(
-          id: 'a', name: 'Lean thing', category: 'x', servingLabel: '1',
-          servingGrams: 100, calories: 150, proteinG: 25, carbsG: 2, fatG: 3, note: '',
-        ),
-        const FoodItem(
-          id: 'b', name: 'Fried thing', category: 'x', servingLabel: '1',
-          servingGrams: 100, calories: 450, proteinG: 20, carbsG: 20, fatG: 30,
-          note: '', supportsOilLevel: true,
-        ),
-      ];
-      final picks = HealthCalculators.suggestProteinGapFoods(
-          remainingProteinG: 40, foods: custom);
-      expect(picks.map((f) => f.id), ['a']);
-    });
+    test(
+      'falls back to lean, non-oily foods if the catalog lacks the usual ones',
+      () {
+        final custom = [
+          const FoodItem(
+            id: 'a',
+            name: 'Lean thing',
+            category: 'x',
+            servingLabel: '1',
+            servingGrams: 100,
+            calories: 150,
+            proteinG: 25,
+            carbsG: 2,
+            fatG: 3,
+            note: '',
+          ),
+          const FoodItem(
+            id: 'b',
+            name: 'Fried thing',
+            category: 'x',
+            servingLabel: '1',
+            servingGrams: 100,
+            calories: 450,
+            proteinG: 20,
+            carbsG: 20,
+            fatG: 30,
+            note: '',
+            supportsOilLevel: true,
+          ),
+        ];
+        final picks = HealthCalculators.suggestProteinGapFoods(
+          remainingProteinG: 40,
+          foods: custom,
+        );
+        expect(picks.map((f) => f.id), ['a']);
+      },
+    );
   });
 }

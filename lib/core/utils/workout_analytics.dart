@@ -169,6 +169,28 @@ abstract final class WorkoutAnalytics {
     return weightKg * (1.0 + (reps / 30.0));
   }
 
+  /// A plan entry for [ex] using its own defaults ("8-12 reps" -> 8 to 12).
+  static PlannedExercise plannedFor(Exercise ex) {
+    final nums = RegExp(r'\d+')
+        .allMatches(ex.defaultReps)
+        .map((m) => int.parse(m.group(0)!))
+        .toList();
+    var lo = 8;
+    var hi = 12;
+    if (!isTimedExercise(ex) && nums.isNotEmpty) {
+      lo = nums.first;
+      hi = nums.length > 1 ? nums[1] : nums.first;
+      if (hi < lo) hi = lo;
+    }
+    return PlannedExercise(
+      exerciseId: ex.id,
+      targetSets: ex.defaultSets,
+      targetRepsMin: lo,
+      targetRepsMax: hi,
+      restSeconds: ex.restSeconds,
+    );
+  }
+
   static bool isTimedExercise(Exercise? ex) {
     if (ex == null) return false;
     final lower = ex.defaultReps.toLowerCase();
@@ -203,10 +225,11 @@ abstract final class WorkoutAnalytics {
     required String exerciseId,
     required int setIndex,
   }) {
-    final finished = sessions
-        .where((s) => !s.isInProgress && s.routineId == routineId)
-        .toList()
-      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    final finished =
+        sessions
+            .where((s) => !s.isInProgress && s.routineId == routineId)
+            .toList()
+          ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
 
     for (final session in finished) {
       for (final log in session.setLogs) {
@@ -224,16 +247,16 @@ abstract final class WorkoutAnalytics {
     required String routineId,
     required String exerciseId,
   }) {
-    final finished = sessions
-        .where((s) => !s.isInProgress && s.routineId == routineId)
-        .toList()
-      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    final finished =
+        sessions
+            .where((s) => !s.isInProgress && s.routineId == routineId)
+            .toList()
+          ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
 
     for (final session in finished) {
-      final matching = session.setLogs
-          .where((l) => l.exerciseId == exerciseId)
-          .toList()
-        ..sort((a, b) => a.setIndex.compareTo(b.setIndex));
+      final matching =
+          session.setLogs.where((l) => l.exerciseId == exerciseId).toList()
+            ..sort((a, b) => a.setIndex.compareTo(b.setIndex));
       if (matching.isNotEmpty) return matching;
     }
     return const [];
@@ -247,6 +270,10 @@ abstract final class WorkoutAnalytics {
     required List<PlannedExercise> plannedExercises,
     required Map<String, Exercise> exerciseById,
     required List<WorkoutSession> historySessions,
+
+    /// Start each exercise with at most this many sets (the person adds more
+    /// with Add set). Null uses the planned number of sets.
+    int? startingSets,
   }) {
     final logs = <WorkoutSetLog>[];
     for (final planned in plannedExercises) {
@@ -255,10 +282,13 @@ abstract final class WorkoutAnalytics {
       final defaultTargetReps = timed
           ? timedTargetSeconds(ex)
           : (planned.targetRepsMax > 0
-              ? planned.targetRepsMax
-              : planned.targetRepsMin);
+                ? planned.targetRepsMax
+                : planned.targetRepsMin);
 
-      for (var i = 0; i < planned.targetSets; i++) {
+      final count = startingSets == null
+          ? planned.targetSets
+          : math.min(planned.targetSets, startingSets);
+      for (var i = 0; i < count; i++) {
         final prev = findPreviousSetForDayPlan(
           sessions: historySessions,
           routineId: routineId,
@@ -290,8 +320,9 @@ abstract final class WorkoutAnalytics {
     required List<WorkoutSetLog> previousSets,
     UnitSystem unitSystem = UnitSystem.metric,
   }) {
-    final completed =
-        previousSets.where((s) => s.completed && s.setType == SetType.working).toList();
+    final completed = previousSets
+        .where((s) => s.completed && s.setType == SetType.working)
+        .toList();
     if (completed.isEmpty) return null;
 
     final target = planned.targetRepsMax > 0
@@ -384,8 +415,7 @@ abstract final class WorkoutAnalytics {
             reps: topWeightSet.reps,
           ),
         );
-      } else if (topE1rmSet != null &&
-          bestE1rm > (prevBestE1rm[exId] ?? 0)) {
+      } else if (topE1rmSet != null && bestE1rm > (prevBestE1rm[exId] ?? 0)) {
         prs.add(
           SessionPrBadge(
             exerciseId: exId,
@@ -422,13 +452,12 @@ abstract final class WorkoutAnalytics {
 
     final tables = <ExerciseSessionSummary>[];
     for (final exId in orderedIds) {
-      final exSets = session.setLogs
-          .where((l) => l.exerciseId == exId)
-          .toList()
+      final exSets = session.setLogs.where((l) => l.exerciseId == exId).toList()
         ..sort((a, b) => a.setIndex.compareTo(b.setIndex));
       final completed = exSets.where((l) => l.completed).toList();
-      final totalReps =
-          completed.where((l) => !l.isTimed).fold(0, (s, l) => s + l.reps);
+      final totalReps = completed
+          .where((l) => !l.isTimed)
+          .fold(0, (s, l) => s + l.reps);
       final vol = completed.fold(
         0.0,
         (s, l) => s + (l.reps * l.effectiveWeightKg),
@@ -483,10 +512,11 @@ abstract final class WorkoutAnalytics {
     var bestVol = 0.0;
 
     for (final s in finished) {
-      final exSets = s.setLogs
-          .where((l) => l.exerciseId == exerciseId && l.completed)
-          .toList()
-        ..sort((a, b) => a.setIndex.compareTo(b.setIndex));
+      final exSets =
+          s.setLogs
+              .where((l) => l.exerciseId == exerciseId && l.completed)
+              .toList()
+            ..sort((a, b) => a.setIndex.compareTo(b.setIndex));
       if (exSets.isEmpty) continue;
 
       var sessWeight = 0.0;
@@ -538,15 +568,20 @@ abstract final class WorkoutAnalytics {
   }) {
     final finished = sessions.where((s) => !s.isInProgress).toList();
     final todayMidnight = DateTime(today.year, today.month, today.day);
-    final thisMonday =
-        todayMidnight.subtract(Duration(days: today.weekday - 1));
+    final thisMonday = todayMidnight.subtract(
+      Duration(days: today.weekday - 1),
+    );
 
     final stats = <WeeklyWorkoutStat>[];
     for (var i = weeks - 1; i >= 0; i--) {
       final weekStart = thisMonday.subtract(Duration(days: i * 7));
       final weekEnd = weekStart.add(const Duration(days: 7));
       final inWeek = finished.where((s) {
-        final d = DateTime(s.startedAt.year, s.startedAt.month, s.startedAt.day);
+        final d = DateTime(
+          s.startedAt.year,
+          s.startedAt.month,
+          s.startedAt.day,
+        );
         return !d.isBefore(weekStart) && d.isBefore(weekEnd);
       }).toList();
       final totalVol = inWeek.fold(0.0, (sum, s) => sum + s.totalVolumeKg);
@@ -564,14 +599,19 @@ abstract final class WorkoutAnalytics {
 
   /// Four ready-to-apply weekly splits matching bundled exercises.
   static List<SplitProgramTemplate> starterSplitTemplates() {
-    PlannedExercise p(String id, {int sets = 3, int min = 8, int max = 12, int rest = 90}) =>
-        PlannedExercise(
-          exerciseId: id,
-          targetSets: sets,
-          targetRepsMin: min,
-          targetRepsMax: max,
-          restSeconds: rest,
-        );
+    PlannedExercise p(
+      String id, {
+      int sets = 3,
+      int min = 8,
+      int max = 12,
+      int rest = 90,
+    }) => PlannedExercise(
+      exerciseId: id,
+      targetSets: sets,
+      targetRepsMin: min,
+      targetRepsMax: max,
+      restSeconds: rest,
+    );
 
     return [
       SplitProgramTemplate(
@@ -579,43 +619,78 @@ abstract final class WorkoutAnalytics {
         name: 'Push / Pull / Legs',
         subtitle: '6 training days, Sunday rest',
         days: [
-          SplitDayTemplate(weekday: 1, dayLabel: 'Push', isRestDay: false, plannedExercises: [
-            p('barbell_bench_press_medium_grip', sets: 4, min: 6, max: 10),
-            p('incline_dumbbell_press'),
-            p('dumbbell_shoulder_press'),
-            p('triceps_pushdown'),
-          ]),
-          SplitDayTemplate(weekday: 2, dayLabel: 'Pull', isRestDay: false, plannedExercises: [
-            p('wide_grip_lat_pulldown', sets: 4, min: 8, max: 12),
-            p('bent_over_barbell_row'),
-            p('face_pull', min: 12, max: 15, rest: 60),
-            p('barbell_curl'),
-          ]),
-          SplitDayTemplate(weekday: 3, dayLabel: 'Legs', isRestDay: false, plannedExercises: [
-            p('barbell_full_squat', sets: 4, min: 6, max: 10, rest: 120),
-            p('romanian_deadlift', sets: 3, min: 8, max: 10),
-            p('leg_press'),
-            p('lying_leg_curls'),
-          ]),
-          SplitDayTemplate(weekday: 4, dayLabel: 'Push', isRestDay: false, plannedExercises: [
-            p('incline_dumbbell_press', sets: 4, min: 8, max: 12),
-            p('dumbbell_flyes'),
-            p('side_lateral_raise', min: 12, max: 15, rest: 60),
-            p('ez_bar_skullcrusher'),
-          ]),
-          SplitDayTemplate(weekday: 5, dayLabel: 'Pull', isRestDay: false, plannedExercises: [
-            p('pullups', sets: 3, min: 6, max: 10),
-            p('seated_cable_rows'),
-            p('one_arm_dumbbell_row'),
-            p('hammer_curls'),
-          ]),
-          SplitDayTemplate(weekday: 6, dayLabel: 'Legs + Core', isRestDay: false, plannedExercises: [
-            p('barbell_full_squat', sets: 3, min: 8, max: 10, rest: 120),
-            p('bodyweight_walking_lunge'),
-            p('hanging_leg_raise', min: 10, max: 15, rest: 60),
-            p('plank', min: 30, max: 60, rest: 60),
-          ]),
-          const SplitDayTemplate(weekday: 7, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
+          SplitDayTemplate(
+            weekday: 1,
+            dayLabel: 'Push',
+            isRestDay: false,
+            plannedExercises: [
+              p('barbell_bench_press_medium_grip', sets: 4, min: 6, max: 10),
+              p('incline_dumbbell_press'),
+              p('dumbbell_shoulder_press'),
+              p('triceps_pushdown'),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 2,
+            dayLabel: 'Pull',
+            isRestDay: false,
+            plannedExercises: [
+              p('wide_grip_lat_pulldown', sets: 4, min: 8, max: 12),
+              p('bent_over_barbell_row'),
+              p('face_pull', min: 12, max: 15, rest: 60),
+              p('barbell_curl'),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 3,
+            dayLabel: 'Legs',
+            isRestDay: false,
+            plannedExercises: [
+              p('barbell_full_squat', sets: 4, min: 6, max: 10, rest: 120),
+              p('romanian_deadlift', sets: 3, min: 8, max: 10),
+              p('leg_press'),
+              p('lying_leg_curls'),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 4,
+            dayLabel: 'Push',
+            isRestDay: false,
+            plannedExercises: [
+              p('incline_dumbbell_press', sets: 4, min: 8, max: 12),
+              p('dumbbell_flyes'),
+              p('side_lateral_raise', min: 12, max: 15, rest: 60),
+              p('ez_bar_skullcrusher'),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 5,
+            dayLabel: 'Pull',
+            isRestDay: false,
+            plannedExercises: [
+              p('pullups', sets: 3, min: 6, max: 10),
+              p('seated_cable_rows'),
+              p('one_arm_dumbbell_row'),
+              p('hammer_curls'),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 6,
+            dayLabel: 'Legs + Core',
+            isRestDay: false,
+            plannedExercises: [
+              p('barbell_full_squat', sets: 3, min: 8, max: 10, rest: 120),
+              p('bodyweight_walking_lunge'),
+              p('hanging_leg_raise', min: 10, max: 15, rest: 60),
+              p('plank', min: 30, max: 60, rest: 60),
+            ],
+          ),
+          const SplitDayTemplate(
+            weekday: 7,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
         ],
       ),
       SplitProgramTemplate(
@@ -623,33 +698,68 @@ abstract final class WorkoutAnalytics {
         name: 'Upper / Lower (4 days)',
         subtitle: 'Mon/Thu Upper, Tue/Fri Lower, Wed/Sat/Sun rest',
         days: [
-          SplitDayTemplate(weekday: 1, dayLabel: 'Upper A', isRestDay: false, plannedExercises: [
-            p('barbell_bench_press_medium_grip', sets: 4, min: 6, max: 10),
-            p('bent_over_barbell_row', sets: 4, min: 8, max: 10),
-            p('dumbbell_shoulder_press'),
-            p('triceps_pushdown'),
-          ]),
-          SplitDayTemplate(weekday: 2, dayLabel: 'Lower A', isRestDay: false, plannedExercises: [
-            p('barbell_full_squat', sets: 4, min: 6, max: 10, rest: 120),
-            p('romanian_deadlift'),
-            p('leg_press'),
-            p('plank', min: 30, max: 60, rest: 60),
-          ]),
-          const SplitDayTemplate(weekday: 3, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
-          SplitDayTemplate(weekday: 4, dayLabel: 'Upper B', isRestDay: false, plannedExercises: [
-            p('incline_dumbbell_press'),
-            p('wide_grip_lat_pulldown'),
-            p('side_lateral_raise', min: 12, max: 15, rest: 60),
-            p('barbell_curl'),
-          ]),
-          SplitDayTemplate(weekday: 5, dayLabel: 'Lower B', isRestDay: false, plannedExercises: [
-            p('romanian_deadlift', sets: 4, min: 8, max: 10, rest: 120),
-            p('bodyweight_walking_lunge'),
-            p('lying_leg_curls'),
-            p('hanging_leg_raise', min: 10, max: 15, rest: 60),
-          ]),
-          const SplitDayTemplate(weekday: 6, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
-          const SplitDayTemplate(weekday: 7, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
+          SplitDayTemplate(
+            weekday: 1,
+            dayLabel: 'Upper A',
+            isRestDay: false,
+            plannedExercises: [
+              p('barbell_bench_press_medium_grip', sets: 4, min: 6, max: 10),
+              p('bent_over_barbell_row', sets: 4, min: 8, max: 10),
+              p('dumbbell_shoulder_press'),
+              p('triceps_pushdown'),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 2,
+            dayLabel: 'Lower A',
+            isRestDay: false,
+            plannedExercises: [
+              p('barbell_full_squat', sets: 4, min: 6, max: 10, rest: 120),
+              p('romanian_deadlift'),
+              p('leg_press'),
+              p('plank', min: 30, max: 60, rest: 60),
+            ],
+          ),
+          const SplitDayTemplate(
+            weekday: 3,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
+          SplitDayTemplate(
+            weekday: 4,
+            dayLabel: 'Upper B',
+            isRestDay: false,
+            plannedExercises: [
+              p('incline_dumbbell_press'),
+              p('wide_grip_lat_pulldown'),
+              p('side_lateral_raise', min: 12, max: 15, rest: 60),
+              p('barbell_curl'),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 5,
+            dayLabel: 'Lower B',
+            isRestDay: false,
+            plannedExercises: [
+              p('romanian_deadlift', sets: 4, min: 8, max: 10, rest: 120),
+              p('bodyweight_walking_lunge'),
+              p('lying_leg_curls'),
+              p('hanging_leg_raise', min: 10, max: 15, rest: 60),
+            ],
+          ),
+          const SplitDayTemplate(
+            weekday: 6,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
+          const SplitDayTemplate(
+            weekday: 7,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
         ],
       ),
       SplitProgramTemplate(
@@ -657,37 +767,72 @@ abstract final class WorkoutAnalytics {
         name: 'Bro split (5 days)',
         subtitle: 'Chest, Back, Shoulders, Arms, Legs',
         days: [
-          SplitDayTemplate(weekday: 1, dayLabel: 'Chest', isRestDay: false, plannedExercises: [
-            p('barbell_bench_press_medium_grip', sets: 4, min: 6, max: 10),
-            p('incline_dumbbell_press'),
-            p('dumbbell_flyes'),
-            p('cable_crossover', min: 12, max: 15, rest: 60),
-          ]),
-          SplitDayTemplate(weekday: 2, dayLabel: 'Back', isRestDay: false, plannedExercises: [
-            p('wide_grip_lat_pulldown', sets: 4, min: 8, max: 12),
-            p('bent_over_barbell_row'),
-            p('seated_cable_rows'),
-            p('face_pull', min: 12, max: 15, rest: 60),
-          ]),
-          SplitDayTemplate(weekday: 3, dayLabel: 'Shoulders', isRestDay: false, plannedExercises: [
-            p('dumbbell_shoulder_press', sets: 4, min: 8, max: 12),
-            p('side_lateral_raise', min: 12, max: 15, rest: 60),
-            p('face_pull', min: 12, max: 15, rest: 60),
-          ]),
-          SplitDayTemplate(weekday: 4, dayLabel: 'Arms', isRestDay: false, plannedExercises: [
-            p('barbell_curl'),
-            p('hammer_curls'),
-            p('ez_bar_skullcrusher'),
-            p('triceps_pushdown'),
-          ]),
-          SplitDayTemplate(weekday: 5, dayLabel: 'Legs', isRestDay: false, plannedExercises: [
-            p('barbell_full_squat', sets: 4, min: 6, max: 10, rest: 120),
-            p('leg_press'),
-            p('romanian_deadlift'),
-            p('lying_leg_curls'),
-          ]),
-          const SplitDayTemplate(weekday: 6, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
-          const SplitDayTemplate(weekday: 7, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
+          SplitDayTemplate(
+            weekday: 1,
+            dayLabel: 'Chest',
+            isRestDay: false,
+            plannedExercises: [
+              p('barbell_bench_press_medium_grip', sets: 4, min: 6, max: 10),
+              p('incline_dumbbell_press'),
+              p('dumbbell_flyes'),
+              p('cable_crossover', min: 12, max: 15, rest: 60),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 2,
+            dayLabel: 'Back',
+            isRestDay: false,
+            plannedExercises: [
+              p('wide_grip_lat_pulldown', sets: 4, min: 8, max: 12),
+              p('bent_over_barbell_row'),
+              p('seated_cable_rows'),
+              p('face_pull', min: 12, max: 15, rest: 60),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 3,
+            dayLabel: 'Shoulders',
+            isRestDay: false,
+            plannedExercises: [
+              p('dumbbell_shoulder_press', sets: 4, min: 8, max: 12),
+              p('side_lateral_raise', min: 12, max: 15, rest: 60),
+              p('face_pull', min: 12, max: 15, rest: 60),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 4,
+            dayLabel: 'Arms',
+            isRestDay: false,
+            plannedExercises: [
+              p('barbell_curl'),
+              p('hammer_curls'),
+              p('ez_bar_skullcrusher'),
+              p('triceps_pushdown'),
+            ],
+          ),
+          SplitDayTemplate(
+            weekday: 5,
+            dayLabel: 'Legs',
+            isRestDay: false,
+            plannedExercises: [
+              p('barbell_full_squat', sets: 4, min: 6, max: 10, rest: 120),
+              p('leg_press'),
+              p('romanian_deadlift'),
+              p('lying_leg_curls'),
+            ],
+          ),
+          const SplitDayTemplate(
+            weekday: 6,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
+          const SplitDayTemplate(
+            weekday: 7,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
         ],
       ),
       SplitProgramTemplate(
@@ -695,28 +840,63 @@ abstract final class WorkoutAnalytics {
         name: 'Full body 3x/week',
         subtitle: 'Mon/Wed/Fri balanced strength + 4 rest days',
         days: [
-          SplitDayTemplate(weekday: 1, dayLabel: 'Full body A', isRestDay: false, plannedExercises: [
-            p('barbell_full_squat'),
-            p('barbell_bench_press_medium_grip'),
-            p('seated_cable_rows'),
-            p('plank', min: 30, max: 60, rest: 60),
-          ]),
-          const SplitDayTemplate(weekday: 2, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
-          SplitDayTemplate(weekday: 3, dayLabel: 'Full body B', isRestDay: false, plannedExercises: [
-            p('romanian_deadlift'),
-            p('dumbbell_shoulder_press'),
-            p('wide_grip_lat_pulldown'),
-            p('crunches', min: 15, max: 20, rest: 60),
-          ]),
-          const SplitDayTemplate(weekday: 4, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
-          SplitDayTemplate(weekday: 5, dayLabel: 'Full body C', isRestDay: false, plannedExercises: [
-            p('leg_press'),
-            p('pushups', min: 10, max: 15, rest: 60),
-            p('one_arm_dumbbell_row'),
-            p('glute_bridge', min: 12, max: 15, rest: 60),
-          ]),
-          const SplitDayTemplate(weekday: 6, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
-          const SplitDayTemplate(weekday: 7, dayLabel: 'Rest day', isRestDay: true, plannedExercises: []),
+          SplitDayTemplate(
+            weekday: 1,
+            dayLabel: 'Full body A',
+            isRestDay: false,
+            plannedExercises: [
+              p('barbell_full_squat'),
+              p('barbell_bench_press_medium_grip'),
+              p('seated_cable_rows'),
+              p('plank', min: 30, max: 60, rest: 60),
+            ],
+          ),
+          const SplitDayTemplate(
+            weekday: 2,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
+          SplitDayTemplate(
+            weekday: 3,
+            dayLabel: 'Full body B',
+            isRestDay: false,
+            plannedExercises: [
+              p('romanian_deadlift'),
+              p('dumbbell_shoulder_press'),
+              p('wide_grip_lat_pulldown'),
+              p('crunches', min: 15, max: 20, rest: 60),
+            ],
+          ),
+          const SplitDayTemplate(
+            weekday: 4,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
+          SplitDayTemplate(
+            weekday: 5,
+            dayLabel: 'Full body C',
+            isRestDay: false,
+            plannedExercises: [
+              p('leg_press'),
+              p('pushups', min: 10, max: 15, rest: 60),
+              p('one_arm_dumbbell_row'),
+              p('glute_bridge', min: 12, max: 15, rest: 60),
+            ],
+          ),
+          const SplitDayTemplate(
+            weekday: 6,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
+          const SplitDayTemplate(
+            weekday: 7,
+            dayLabel: 'Rest day',
+            isRestDay: true,
+            plannedExercises: [],
+          ),
         ],
       ),
     ];
@@ -731,8 +911,11 @@ abstract final class WorkoutAnalytics {
     required int summaryHour,
   }) {
     if (plans.length != 7) return 'your next workout';
-    final fires = now.hour < summaryHour ? now : now.add(const Duration(days: 1));
-    final next = plans[fires.weekday % 7]; // weekday 1..7 -> index of following day
+    final fires = now.hour < summaryHour
+        ? now
+        : now.add(const Duration(days: 1));
+    final next =
+        plans[fires.weekday % 7]; // weekday 1..7 -> index of following day
     final label = next.isRestDay ? 'Rest day' : next.displayLabel;
     return 'Tomorrow: $label';
   }

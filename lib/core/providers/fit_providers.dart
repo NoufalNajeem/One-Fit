@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -9,19 +8,45 @@ import 'package:material_ui/material_ui.dart';
 import '../models/fitness_models.dart';
 import '../services/notification_service.dart';
 import '../services/online_food_service.dart';
+import '../services/secret_store.dart';
+import 'diet_providers.dart';
 import '../services/progress_photo_service.dart';
 import '../storage/fit_storage.dart';
+import '../utils/haptics.dart';
 import '../utils/health_calculators.dart';
 import '../utils/workout_analytics.dart';
+import '../utils/theme_schedule.dart';
 
 // -----------------------------------------------------------------------------
 // Theme & Navigation
 // -----------------------------------------------------------------------------
 
 class ThemeModeNotifier extends Notifier<ThemeMode> {
+  Timer? _flipTimer;
+  AppLifecycleListener? _lifecycle;
+
   @override
-  ThemeMode build() =>
-      FitStorage.loadDarkMode() ? ThemeMode.dark : ThemeMode.light;
+  ThemeMode build() {
+    ref.onDispose(() {
+      _flipTimer?.cancel();
+      _lifecycle?.dispose();
+    });
+    final schedule = ref.watch(themeScheduleProvider);
+    if (schedule.enabled) {
+      final now = DateTime.now();
+      _flipTimer = Timer(
+        schedule.nextChange(now).difference(now) + const Duration(seconds: 1),
+        ref.invalidateSelf,
+      );
+      try {
+        _lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+      } catch (_) {
+        // No Flutter binding (pure unit tests): the timer still works.
+      }
+      return schedule.isDarkAt(now) ? ThemeMode.dark : ThemeMode.light;
+    }
+    return FitStorage.loadDarkMode() ? ThemeMode.dark : ThemeMode.light;
+  }
 
   Future<void> toggle() async {
     final nextDark = state != ThemeMode.dark;
@@ -35,8 +60,46 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
   }
 }
 
-final themeModeProvider =
-    NotifierProvider<ThemeModeNotifier, ThemeMode>(ThemeModeNotifier.new);
+/// Dark/light by time of day (Settings > Display). Off by default.
+class ThemeScheduleNotifier extends Notifier<ThemeSchedule> {
+  @override
+  ThemeSchedule build() => FitStorage.loadThemeSchedule();
+
+  Future<void> set(ThemeSchedule next) async {
+    state = next;
+    try {
+      await FitStorage.saveThemeSchedule(next);
+    } catch (_) {}
+  }
+}
+
+final themeScheduleProvider =
+    NotifierProvider<ThemeScheduleNotifier, ThemeSchedule>(
+      ThemeScheduleNotifier.new,
+    );
+
+final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
+  ThemeModeNotifier.new,
+);
+
+/// Settings toggle for vibration feedback on important buttons.
+class HapticsEnabledNotifier extends Notifier<bool> {
+  @override
+  bool build() => Haptics.enabled;
+
+  Future<void> set(bool enabled) async {
+    Haptics.enabled = enabled;
+    state = enabled;
+    if (enabled) Haptics.selection();
+    try {
+      await FitStorage.saveHapticsEnabled(enabled);
+    } catch (_) {}
+  }
+}
+
+final hapticsEnabledProvider = NotifierProvider<HapticsEnabledNotifier, bool>(
+  HapticsEnabledNotifier.new,
+);
 
 class NavTabNotifier extends Notifier<int> {
   @override
@@ -45,7 +108,30 @@ class NavTabNotifier extends Notifier<int> {
   void select(int index) => state = index;
 }
 
-final navTabProvider = NotifierProvider<NavTabNotifier, int>(NavTabNotifier.new);
+final navTabProvider = NotifierProvider<NavTabNotifier, int>(
+  NavTabNotifier.new,
+);
+
+/// "Open food search with the keyboard up" requests (from Quick add). The
+/// Nutrition screen handles a request once and marks it done.
+class FoodSearchRequestNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void request() => state = true;
+  void done() => state = false;
+}
+
+/// "Open the Start workout choices" requests (from Quick add).
+final startWorkoutRequestProvider =
+    NotifierProvider<FoodSearchRequestNotifier, bool>(
+      FoodSearchRequestNotifier.new,
+    );
+
+final foodSearchRequestProvider =
+    NotifierProvider<FoodSearchRequestNotifier, bool>(
+      FoodSearchRequestNotifier.new,
+    );
 
 // -----------------------------------------------------------------------------
 // Current Local Date Provider (rolls over at midnight and on app resume)
@@ -92,9 +178,9 @@ class CurrentDateKeyNotifier extends Notifier<String> {
   }
 }
 
-final currentDateKeyProvider =
-    NotifierProvider<CurrentDateKeyNotifier, String>(
-        CurrentDateKeyNotifier.new);
+final currentDateKeyProvider = NotifierProvider<CurrentDateKeyNotifier, String>(
+  CurrentDateKeyNotifier.new,
+);
 
 // -----------------------------------------------------------------------------
 // User Profile & Computed Nutrition / Hydration Plan
@@ -167,8 +253,10 @@ class UserProfileNotifier extends Notifier<UserProfile> {
     state = UserProfile.initial();
     ref.invalidate(bodyMeasurementsProvider);
     ref.invalidate(progressPhotosProvider);
+    ref.invalidate(dietPlanProvider);
     ref.invalidate(foodLogProvider);
     ref.invalidate(customFoodsProvider);
+    ref.invalidate(customExercisesProvider);
     ref.invalidate(waterLogProvider);
     ref.invalidate(weightEntriesProvider);
     ref.invalidate(stepHistoryProvider);
@@ -177,8 +265,9 @@ class UserProfileNotifier extends Notifier<UserProfile> {
   }
 }
 
-final userProfileProvider =
-    NotifierProvider<UserProfileNotifier, UserProfile>(UserProfileNotifier.new);
+final userProfileProvider = NotifierProvider<UserProfileNotifier, UserProfile>(
+  UserProfileNotifier.new,
+);
 
 final nutritionPlanProvider = Provider<NutritionPlan>((ref) {
   final profile = ref.watch(userProfileProvider);
@@ -207,13 +296,16 @@ class FoodLogNotifier extends Notifier<List<FoodLogEntry>> {
     OilLevel? oilLevel,
     DateTime? timestamp,
   }) async {
+    Haptics.light();
     final now = timestamp ?? DateTime.now();
     final adjusted = HealthCalculators.applyOilLevel(
       food,
       oilLevel,
       servings: servings,
     );
-    final appliedOil = food.supportsOilLevel ? (oilLevel ?? OilLevel.normal) : null;
+    final appliedOil = food.supportsOilLevel
+        ? (oilLevel ?? OilLevel.normal)
+        : null;
     final labelSuffix = appliedOil != null ? ' (${appliedOil.label})' : '';
     final entry = FoodLogEntry(
       id: 'food_${now.microsecondsSinceEpoch}',
@@ -260,6 +352,44 @@ class FoodLogNotifier extends Notifier<List<FoodLogEntry>> {
     return entries;
   }
 
+  /// Logs ready-made meal items (from the meal builder or a saved diet
+  /// meal) to [mealSlot], one entry per food, in the order given.
+  Future<List<FoodLogEntry>> logMealItems({
+    required List<DietMealItem> items,
+    required MealSlot mealSlot,
+    DateTime? timestamp,
+  }) async {
+    if (items.isEmpty) return const [];
+    Haptics.light();
+    final base = timestamp ?? DateTime.now();
+    final entries = <FoodLogEntry>[
+      for (var i = 0; i < items.length; i++)
+        FoodLogEntry(
+          id: 'food_${base.microsecondsSinceEpoch + i}',
+          foodId: items[i].foodId,
+          foodName: items[i].foodName,
+          servingLabel: items[i].servingLabel,
+          mealSlot: mealSlot,
+          servings: items[i].servings,
+          calories: items[i].calories,
+          proteinG: items[i].proteinG,
+          carbsG: items[i].carbsG,
+          fatG: items[i].fatG,
+          loggedAt: base.add(Duration(microseconds: i)),
+          oilLevel: items[i].oilLevel,
+          proteinQuality: items[i].proteinQuality,
+        ),
+    ];
+    final todayKey = ref.read(currentDateKeyProvider);
+    if (FitStorage.dateKey(base) == todayKey) {
+      state = [...entries.reversed, ...state];
+    }
+    for (final e in entries) {
+      await FitStorage.addFoodLog(e);
+    }
+    return entries;
+  }
+
   Future<void> restoreEntry(FoodLogEntry entry) async {
     final todayKey = ref.read(currentDateKeyProvider);
     if (FitStorage.dateKey(entry.loggedAt) == todayKey) {
@@ -275,8 +405,64 @@ class FoodLogNotifier extends Notifier<List<FoodLogEntry>> {
   }
 }
 
-final foodLogProvider =
-    NotifierProvider<FoodLogNotifier, List<FoodLogEntry>>(FoodLogNotifier.new);
+final foodLogProvider = NotifierProvider<FoodLogNotifier, List<FoodLogEntry>>(
+  FoodLogNotifier.new,
+);
+
+/// Meals the person built and saved, to log again in one tap any day.
+class DietPlansNotifier extends Notifier<List<SavedMealPlan>> {
+  @override
+  List<SavedMealPlan> build() => FitStorage.loadSavedMeals();
+
+  /// Adds a new plan or replaces the one with the same id.
+  Future<void> savePlan(SavedMealPlan plan) async {
+    final exists = state.any((p) => p.id == plan.id);
+    state = exists
+        ? [for (final p in state) p.id == plan.id ? plan : p]
+        : [plan, ...state];
+    await FitStorage.saveSavedMeal(plan);
+  }
+
+  Future<void> deletePlan(String id) async {
+    state = state.where((p) => p.id != id).toList();
+    await FitStorage.deleteSavedMeal(id);
+  }
+
+  /// Logs every food of [plan] to today's [SavedMealPlan.mealSlot] (or
+  /// [slot] if given) in one go.
+  Future<List<FoodLogEntry>> logSavedMealPlan(
+    SavedMealPlan plan, {
+    MealSlot? slot,
+  }) => ref
+      .read(foodLogProvider.notifier)
+      .logMealItems(items: plan.items, mealSlot: slot ?? plan.mealSlot);
+}
+
+final dietPlansProvider =
+    NotifierProvider<DietPlansNotifier, List<SavedMealPlan>>(
+      DietPlansNotifier.new,
+    );
+
+/// Exercises the person created. Merged into the exercise library.
+class CustomExercisesNotifier extends Notifier<List<Exercise>> {
+  @override
+  List<Exercise> build() => FitStorage.loadCustomExercises();
+
+  Future<void> add(Exercise exercise) async {
+    state = [...state.where((e) => e.id != exercise.id), exercise];
+    await FitStorage.saveCustomExercise(exercise);
+  }
+
+  Future<void> remove(String id) async {
+    state = state.where((e) => e.id != id).toList();
+    await FitStorage.deleteCustomExercise(id);
+  }
+}
+
+final customExercisesProvider =
+    NotifierProvider<CustomExercisesNotifier, List<Exercise>>(
+      CustomExercisesNotifier.new,
+    );
 
 class CustomFoodsNotifier extends Notifier<List<FoodItem>> {
   @override
@@ -297,19 +483,77 @@ class CustomFoodsNotifier extends Notifier<List<FoodItem>> {
   }
 }
 
-/// Online food lookup: Open Food Facts (barcodes, packaged foods) plus USDA
-/// (generic foods) when a key was supplied at build time. Tests override this.
+/// USDA FoodData Central key typed in Settings, kept encrypted in
+/// [SecretStore] (Android Keystore / iOS Keychain). Never shipped inside the
+/// app, never shown in full, never exported. Empty means USDA is off.
+///
+/// A build-time key (`--dart-define=USDA_API_KEY=...`) still works for
+/// private builds, but anyone with that APK could extract it, so shared
+/// builds leave it out.
+class UsdaApiKeyNotifier extends Notifier<String> {
+  static const _secretName = 'usda_api_key';
+
+  @override
+  String build() {
+    Future.microtask(_load);
+    return UsdaFoodSource.configuredKey;
+  }
+
+  Future<void> _load() async {
+    // Move a key saved in plain text by an earlier test build.
+    final legacy = FitStorage.loadLegacyUsdaApiKey();
+    if (legacy.isNotEmpty) {
+      await SecretStore.instance.write(_secretName, legacy);
+      await FitStorage.clearLegacyUsdaApiKey();
+    }
+    final saved = await SecretStore.instance.read(_secretName) ?? '';
+    if (saved.isNotEmpty) state = saved;
+  }
+
+  /// Saves [key] encrypted; an empty key removes it.
+  Future<void> set(String key) async {
+    final k = key.trim();
+    if (k.isEmpty) {
+      await SecretStore.instance.delete(_secretName);
+      state = UsdaFoodSource.configuredKey;
+    } else {
+      await SecretStore.instance.write(_secretName, k);
+      state = k;
+    }
+  }
+
+  /// True when the key in use is the one built into the app (no own key
+  /// typed in Settings).
+  bool get isBuiltIn =>
+      state.isNotEmpty && state == UsdaFoodSource.configuredKey;
+
+  /// "••••FgP" style: enough to recognise the key, never the whole of it.
+  static String masked(String key) =>
+      key.length <= 4 ? '••••' : '••••${key.substring(key.length - 4)}';
+}
+
+final usdaApiKeyProvider = NotifierProvider<UsdaApiKeyNotifier, String>(
+  UsdaApiKeyNotifier.new,
+);
+
+/// Online food lookup: Open Food Facts (barcodes, packaged foods and dishes,
+/// tried in several spellings) plus USDA (generic foods and mixed dishes)
+/// when a key is set. Tests override this.
 final onlineFoodSourceProvider = Provider<OnlineFoodSource>((ref) {
-  return CompositeOnlineFoodSource([
-    OpenFoodFactsSource(),
-    if (UsdaFoodSource.configuredKey.isNotEmpty)
-      UsdaFoodSource(apiKey: UsdaFoodSource.configuredKey),
-  ]);
+  final usdaKey = ref.watch(usdaApiKeyProvider);
+  return VariantFoodSource(
+    CompositeOnlineFoodSource([
+      OpenFoodFactsTextSource(),
+      OpenFoodFactsSource(),
+      if (usdaKey.isNotEmpty) UsdaFoodSource(apiKey: usdaKey),
+    ]),
+  );
 });
 
 final customFoodsProvider =
     NotifierProvider<CustomFoodsNotifier, List<FoodItem>>(
-        CustomFoodsNotifier.new);
+      CustomFoodsNotifier.new,
+    );
 
 class DailyNutritionTotals {
   const DailyNutritionTotals({
@@ -396,7 +640,8 @@ class WaterLogNotifier extends Notifier<List<WaterLogEntry>> {
 
 final waterLogProvider =
     NotifierProvider<WaterLogNotifier, List<WaterLogEntry>>(
-        WaterLogNotifier.new);
+      WaterLogNotifier.new,
+    );
 
 final todayWaterMlProvider = Provider<int>((ref) {
   final logs = ref.watch(waterLogProvider);
@@ -411,10 +656,7 @@ class WeightEntriesNotifier extends Notifier<List<WeightEntry>> {
   @override
   List<WeightEntry> build() => FitStorage.loadWeightEntries();
 
-  Future<void> logWeight({
-    required double weightKg,
-    String? dateKey,
-  }) async {
+  Future<void> logWeight({required double weightKg, String? dateKey}) async {
     final now = DateTime.now();
     final String key = dateKey ?? ref.read(currentDateKeyProvider);
     final entry = WeightEntry(
@@ -422,10 +664,8 @@ class WeightEntriesNotifier extends Notifier<List<WeightEntry>> {
       weightKg: HealthCalculators.clampWeightKg(weightKg),
       recordedAt: now,
     );
-    final next = [
-      ...state.where((e) => e.dateKey != key),
-      entry,
-    ]..sort((a, b) => a.dateKey.compareTo(b.dateKey));
+    final next = [...state.where((e) => e.dateKey != key), entry]
+      ..sort((a, b) => a.dateKey.compareTo(b.dateKey));
     state = next;
     await FitStorage.upsertWeightEntry(entry);
 
@@ -458,8 +698,8 @@ class BodyMeasurementsNotifier extends Notifier<List<BodyMeasurement>> {
   }) async {
     final String key = dateKey ?? ref.read(currentDateKeyProvider);
     final existing = state.where((e) => e.dateKey == key).firstOrNull;
-    final base = existing ??
-        BodyMeasurement(dateKey: key, recordedAt: DateTime.now());
+    final base =
+        existing ?? BodyMeasurement(dateKey: key, recordedAt: DateTime.now());
     final entry = base.copyWith(
       waistCm: waistCm,
       neckCm: neckCm,
@@ -482,16 +722,20 @@ class BodyMeasurementsNotifier extends Notifier<List<BodyMeasurement>> {
 
 final bodyMeasurementsProvider =
     NotifierProvider<BodyMeasurementsNotifier, List<BodyMeasurement>>(
-        BodyMeasurementsNotifier.new);
+      BodyMeasurementsNotifier.new,
+    );
 
 // -----------------------------------------------------------------------------
 // Progress photos (private, on-device)
 // -----------------------------------------------------------------------------
 
-final photoSourceProvider =
-    Provider<PhotoSource>((ref) => const ImagePickerPhotoSource());
+final photoSourceProvider = Provider<PhotoSource>(
+  (ref) => const ImagePickerPhotoSource(),
+);
 
-final photoStoreProvider = Provider<ProgressPhotoStore>((ref) => ProgressPhotoStore());
+final photoStoreProvider = Provider<ProgressPhotoStore>(
+  (ref) => ProgressPhotoStore(),
+);
 
 /// Private folder holding the single profile picture.
 final avatarStoreProvider = Provider<ProgressPhotoStore>((ref) {
@@ -503,7 +747,9 @@ final avatarStoreProvider = Provider<ProgressPhotoStore>((ref) {
   );
 });
 
-final avatarStoreReadyProvider = FutureProvider<ProgressPhotoStore>((ref) async {
+final avatarStoreReadyProvider = FutureProvider<ProgressPhotoStore>((
+  ref,
+) async {
   final store = ref.watch(avatarStoreProvider);
   await store.ensureReady();
   return store;
@@ -561,11 +807,13 @@ class ProgressPhotosNotifier extends Notifier<List<ProgressPhoto>> {
 
 final progressPhotosProvider =
     NotifierProvider<ProgressPhotosNotifier, List<ProgressPhoto>>(
-        ProgressPhotosNotifier.new);
+      ProgressPhotosNotifier.new,
+    );
 
 final weightEntriesProvider =
     NotifierProvider<WeightEntriesNotifier, List<WeightEntry>>(
-        WeightEntriesNotifier.new);
+      WeightEntriesNotifier.new,
+    );
 
 // -----------------------------------------------------------------------------
 // Step Snapshots & Daily Rollover (zero invented 6,240 default)
@@ -587,7 +835,8 @@ class StepHistoryNotifier extends Notifier<List<StepSnapshot>> {
 
 final stepHistoryProvider =
     NotifierProvider<StepHistoryNotifier, List<StepSnapshot>>(
-        StepHistoryNotifier.new);
+      StepHistoryNotifier.new,
+    );
 
 final todayStepSnapshotProvider = Provider<StepSnapshot>((ref) {
   final todayKey = ref.watch(currentDateKeyProvider);
@@ -650,7 +899,8 @@ class RoutinesNotifier extends Notifier<List<WorkoutRoutine>> {
     }
     final routine = WorkoutRoutine(
       id: id,
-      name: '${WorkoutAnalytics.weekdayNames[weekday - 1]}: ${isRestDay ? 'Rest day' : dayLabel}',
+      name:
+          '${WorkoutAnalytics.weekdayNames[weekday - 1]}: ${isRestDay ? 'Rest day' : dayLabel}',
       dayLabel: isRestDay ? 'Rest day' : dayLabel,
       isRestDay: isRestDay,
       plannedExercises: isRestDay ? const [] : plannedExercises,
@@ -681,7 +931,8 @@ class RoutinesNotifier extends Notifier<List<WorkoutRoutine>> {
 
 final routinesProvider =
     NotifierProvider<RoutinesNotifier, List<WorkoutRoutine>>(
-        RoutinesNotifier.new);
+      RoutinesNotifier.new,
+    );
 
 /// Resolves the 7 weekly day slots (Mon=1 .. Sun=7). Days without a saved
 /// `week_day_<n>` plan fall back to any matching custom routine for that weekday
@@ -748,7 +999,8 @@ class WorkoutSessionsNotifier extends Notifier<List<WorkoutSession>> {
 
 final workoutSessionsProvider =
     NotifierProvider<WorkoutSessionsNotifier, List<WorkoutSession>>(
-        WorkoutSessionsNotifier.new);
+      WorkoutSessionsNotifier.new,
+    );
 
 final activeWorkoutSessionProvider = Provider<WorkoutSession?>((ref) {
   final sessions = ref.watch(workoutSessionsProvider);
@@ -785,21 +1037,27 @@ final notificationCoordinatorProvider = Provider<void>((ref) {
             profile.measurementReminderEnabled && profile.onboardingComplete,
       ),
     );
-    final summaryHour =
-        math.max(profile.wakingStartHour, profile.wakingEndHour - 2);
-
     unawaited(
       NotificationService.instance.scheduleDailySummary(
         nextWorkoutTitle: WorkoutAnalytics.nextWorkoutSummaryLabel(
           plans: dayPlans,
           now: DateTime.now(),
-          summaryHour: summaryHour,
+          summaryHour: 22,
         ),
-        summaryHour: summaryHour,
         enabled: profile.dailySummaryEnabled && profile.onboardingComplete,
       ),
     );
   }
+
+  // Many changes can arrive together (a water log changes the total and the
+  // profile listeners); reschedule once after they settle.
+  Timer? debounce;
+  void syncSoon() {
+    debounce?.cancel();
+    debounce = Timer(const Duration(seconds: 2), syncAll);
+  }
+
+  ref.onDispose(() => debounce?.cancel());
 
   AppLifecycleListener? lifecycle;
   try {
@@ -807,11 +1065,10 @@ final notificationCoordinatorProvider = Provider<void>((ref) {
     ref.onDispose(lifecycle.dispose);
   } catch (_) {}
 
-  ref.listen<String>(currentDateKeyProvider, (_, _) => syncAll());
-  ref.listen<UserProfile>(userProfileProvider, (_, _) => syncAll());
-  ref.listen<NutritionPlan>(nutritionPlanProvider, (_, _) => syncAll());
-  ref.listen<int>(todayWaterMlProvider, (_, _) => syncAll());
-  ref.listen<StepSnapshot>(todayStepSnapshotProvider, (_, _) => syncAll());
+  ref.listen<String>(currentDateKeyProvider, (_, _) => syncSoon());
+  ref.listen<UserProfile>(userProfileProvider, (_, _) => syncSoon());
+  ref.listen<NutritionPlan>(nutritionPlanProvider, (_, _) => syncSoon());
+  ref.listen<int>(todayWaterMlProvider, (_, _) => syncSoon());
 
   Future.microtask(syncAll);
 });

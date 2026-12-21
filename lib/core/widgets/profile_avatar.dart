@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +6,7 @@ import '../providers/fit_providers.dart';
 import '../services/progress_photo_service.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_tokens.dart';
+import '../utils/haptics.dart';
 
 /// Round profile picture. Shows the saved photo, or the first letter of the
 /// name. When [editable], tapping it offers camera, gallery or remove.
@@ -61,8 +61,11 @@ class ProfileAvatar extends ConsumerWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: colors.surface, width: 2),
                   ),
-                  child: Icon(LucideIcons.pencil,
-                      size: 12, color: colors.onPrimary),
+                  child: Icon(
+                    LucideIcons.pencil,
+                    size: 12,
+                    color: colors.onPrimary,
+                  ),
                 ),
               ),
             ],
@@ -92,15 +95,18 @@ class _AvatarSheet extends ConsumerWidget {
   ) async {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    final result =
-        await ref.read(userProfileProvider.notifier).changeAvatar(origin);
+    final result = await ref
+        .read(userProfileProvider.notifier)
+        .changeAvatar(origin);
     switch (result) {
       case AddPhotoResult.added:
-        HapticFeedback.lightImpact();
+        Haptics.light();
         navigator.pop();
         messenger
           ..clearSnackBars()
-          ..showSnackBar(const SnackBar(content: Text('Profile picture updated')));
+          ..showSnackBar(
+            const SnackBar(content: Text('Profile picture updated')),
+          );
       case AddPhotoResult.cancelled:
         break;
       case AddPhotoResult.failed:

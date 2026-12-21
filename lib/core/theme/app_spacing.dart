@@ -27,9 +27,15 @@ abstract final class Radii {
   static const double input = 14;
   static const double sheet = 28;
 
-  static const BorderRadius heroBorder = BorderRadius.all(Radius.circular(hero));
-  static const BorderRadius cardBorder = BorderRadius.all(Radius.circular(card));
-  static const BorderRadius inputBorder = BorderRadius.all(Radius.circular(input));
+  static const BorderRadius heroBorder = BorderRadius.all(
+    Radius.circular(hero),
+  );
+  static const BorderRadius cardBorder = BorderRadius.all(
+    Radius.circular(card),
+  );
+  static const BorderRadius inputBorder = BorderRadius.all(
+    Radius.circular(input),
+  );
   static const BorderRadius sheetTopBorder = BorderRadius.vertical(
     top: Radius.circular(sheet),
   );

@@ -6,17 +6,32 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/fitness_models.dart';
 import '../../core/providers/fit_providers.dart';
-import '../../core/services/notification_service.dart';
-import '../../core/services/sensor_health_service.dart';
 import '../../core/storage/fit_storage.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/app_info.dart';
 import '../../core/widgets/profile_avatar.dart';
+import 'edit_profile_screen.dart';
+import 'water_reminder_sheet.dart';
+import '../../core/utils/water_reminders.dart';
 import '../recomp/recomp_screen.dart';
 import '../progress/progress_screen.dart';
-import '../learn/learn_screen.dart';
+import 'guide_tab.dart';
+import 'settings_cards.dart';
+import '../../core/utils/haptics.dart';
+
+/// Opens the screen where name, body details, activity and goal can change.
+Future<void> openEditProfile(BuildContext context) => Navigator.of(context)
+    .push(MaterialPageRoute<void>(builder: (_) => const EditProfileScreen()));
+
+/// Moves [h] one more step in [direction] when it lands on [other], so the dark
+/// and light hours are never the same, and wraps around midnight.
+int _otherHour(int h, int other, int direction) {
+  var v = (h % 24 + 24) % 24;
+  if (v == other) v = ((v + (direction >= 0 ? 1 : -1)) % 24 + 24) % 24;
+  return v;
+}
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -26,18 +41,18 @@ class ProfileScreen extends ConsumerWidget {
     final fit = context.fit;
     final colors = context.colors;
     final text = context.text;
-    final numFmt = NumberFormat.decimalPattern();
 
     final profile = ref.watch(userProfileProvider);
-    
+
     final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+    final schedule = ref.watch(themeScheduleProvider);
 
     Future<void> updateProfile(UserProfile next) async {
       await ref.read(userProfileProvider.notifier).updateProfile(next);
     }
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(title: const Text('Profile')),
         body: Column(
@@ -45,291 +60,209 @@ class ProfileScreen extends ConsumerWidget {
             const _ProfileHeader(),
             const TabBar(
               tabs: [
-                Tab(text: 'Settings'),
                 Tab(text: 'Progress'),
                 Tab(text: 'Recomp'),
+                Tab(text: 'Settings'),
+                Tab(text: 'Guide'),
               ],
             ),
             Expanded(
               child: TabBarView(
                 physics: const NeverScrollableScrollPhysics(),
                 children: [
-            ListView(
-              padding: const EdgeInsets.fromLTRB(
-                Gap.lg,
-                Gap.sm,
-                Gap.lg,
-                Gap.huge + Gap.xl,
-              ),
-              children: [
-Card(
-                  child: Padding(
-                    padding: Insets.card,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Display and units', style: text.titleMedium),
-                        const SizedBox(height: Gap.sm),
-                        SegmentedButton<UnitSystem>(
-                          segments: const [
-                            ButtonSegment(
-                              value: UnitSystem.metric,
-                              label: Text('Metric'),
-                            ),
-                            ButtonSegment(
-                              value: UnitSystem.imperial,
-                              label: Text('Imperial'),
-                            ),
-                          ],
-                          selected: {profile.unitSystem},
-                          onSelectionChanged: (s) => ref
-                              .read(userProfileProvider.notifier)
-                              .updateProfile(
-                                profile.copyWith(unitSystem: s.first),
-                              ),
-                        ),
-                        const SizedBox(height: Gap.sm),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          secondary: Icon(
-                            isDark ? LucideIcons.moon : LucideIcons.sun,
-                            color: fit.accentText,
-                          ),
-                          title: const Text('Dark theme'),
-                          value: isDark,
-                          onChanged: (v) => ref
-                              .read(themeModeProvider.notifier)
-                              .setDarkMode(v),
-                        ),
-                        const SizedBox(height: Gap.xs),
-                        Text('Food preference', style: text.labelSmall),
-                        const SizedBox(height: Gap.xs),
-                        Wrap(
-                          spacing: Gap.xs,
-                          runSpacing: Gap.xs,
-                          children: CuisinePreference.values.map((c) {
-                            return ChoiceChip(
-                              label: Text(c.label),
-                              selected: profile.cuisinePreference == c,
-                              onSelected: (_) => updateProfile(
-                                profile.copyWith(cuisinePreference: c),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ],
+                  const ProgressScreen(embedded: true),
+                  const RecompScreen(),
+                  ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                      Gap.lg,
+                      Gap.sm,
+                      Gap.lg,
+                      Gap.huge + Gap.xl,
                     ),
-                  ),
-                ),
-                const SizedBox(height: Gap.md),
-                Card(
-                  child: Padding(
-                    padding: Insets.card,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Goals and alerts', style: text.titleMedium),
-                        const SizedBox(height: Gap.sm),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text('Daily step goal'),
-                            Text(
-                              '${numFmt.format(profile.dailyStepGoal)} steps',
-                              style: text.labelLarge?.copyWith(
-                                color: fit.steps,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Slider(
-                          value: profile.dailyStepGoal.toDouble(),
-                          min: 3000,
-                          max: 20000,
-                          divisions: 17,
-                          onChanged: (v) => ref
-                              .read(userProfileProvider.notifier)
-                              .updateProfile(
-                                profile.copyWith(dailyStepGoal: v.round()),
-                              ),
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Water reminders'),
-                          subtitle: Text(
-                            'Every ${profile.waterIntervalMinutes} min (${profile.wakingStartHour}:00–${profile.wakingEndHour}:00)',
-                          ),
-                          value: profile.waterRemindersEnabled,
-                          onChanged: (v) async {
-                            if (v) {
-                              await NotificationService.instance
-                                  .requestPermissions();
-                            }
-                            await updateProfile(
-                              profile.copyWith(waterRemindersEnabled: v),
-                            );
-                          },
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Idle move alerts'),
-                          subtitle: Text(
-                            'In-app while active; background move notification after ${profile.idleAlertMinutes} min (waking hours)',
-                          ),
-                          value: profile.idleAlertsEnabled,
-                          onChanged: (v) async {
-                            if (v) {
-                              await NotificationService.instance
-                                  .requestPermissions();
-                            }
-                            await updateProfile(
-                              profile.copyWith(idleAlertsEnabled: v),
-                            );
-                          },
-                        ),
-                        Slider(
-                          value: profile.idleAlertMinutes.toDouble(),
-                          min: 45,
-                          max: 60,
-                          divisions: 3,
-                          onChanged: (v) => updateProfile(
-                            profile.copyWith(idleAlertMinutes: v.round()),
-                          ),
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Weekly check-in reminder'),
-                          subtitle: const Text(
-                            'Sunday at 9:00, to log weight and waist',
-                          ),
-                          value: profile.measurementReminderEnabled,
-                          onChanged: (v) async {
-                            if (v) {
-                              await NotificationService.instance
-                                  .requestPermissions();
-                            }
-                            await updateProfile(
-                              profile.copyWith(measurementReminderEnabled: v),
-                            );
-                          },
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Evening summary notification'),
-                          subtitle: Text(
-                            'Daily steps, water, and workout check-in at ${profile.wakingEndHour - 2}:00',
-                          ),
-                          value: profile.dailySummaryEnabled,
-                          onChanged: (v) async {
-                            if (v) {
-                              await NotificationService.instance
-                                  .requestPermissions();
-                            }
-                            await updateProfile(
-                              profile.copyWith(dailySummaryEnabled: v),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: Gap.md),
-                Card(
-                  child: Column(
                     children: [
-                      ListTile(
-                        leading: Icon(LucideIcons.bookOpen, color: fit.protein),
-                        title: const Text('Learn & guides'),
-                        subtitle: const Text(
-                          'Protein guide, daily tips, warm-up & Kerala plate',
-                        ),
-                        trailing: const Icon(
-                          LucideIcons.chevronRight,
-                          size: 18,
-                        ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const LearnScreen(),
+                      Card(
+                        child: Padding(
+                          padding: Insets.card,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Display and units',
+                                style: text.titleMedium,
+                              ),
+                              const SizedBox(height: Gap.sm),
+                              SegmentedButton<UnitSystem>(
+                                segments: const [
+                                  ButtonSegment(
+                                    value: UnitSystem.metric,
+                                    label: Text('Metric'),
+                                  ),
+                                  ButtonSegment(
+                                    value: UnitSystem.imperial,
+                                    label: Text('Imperial'),
+                                  ),
+                                ],
+                                selected: {profile.unitSystem},
+                                onSelectionChanged: (s) => ref
+                                    .read(userProfileProvider.notifier)
+                                    .updateProfile(
+                                      profile.copyWith(unitSystem: s.first),
+                                    ),
+                              ),
+                              const SizedBox(height: Gap.sm),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                secondary: Icon(
+                                  isDark ? LucideIcons.moon : LucideIcons.sun,
+                                  color: fit.accentText,
+                                ),
+                                title: const Text('Dark theme'),
+                                subtitle: schedule.enabled
+                                    ? const Text('Set by the time of day below')
+                                    : null,
+                                value: isDark,
+                                onChanged: schedule.enabled
+                                    ? null
+                                    : (v) => ref
+                                          .read(themeModeProvider.notifier)
+                                          .setDarkMode(v),
+                              ),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                secondary: Icon(
+                                  LucideIcons.clock,
+                                  color: fit.accentText,
+                                ),
+                                title: const Text('Switch by time of day'),
+                                subtitle: Text(
+                                  schedule.enabled
+                                      ? 'Dark from ${WaterReminders.formatHour(schedule.darkFromHour)}, light from ${WaterReminders.formatHour(schedule.lightFromHour)}'
+                                      : 'Dark at night, light in the day',
+                                ),
+                                value: schedule.enabled,
+                                onChanged: (v) => ref
+                                    .read(themeScheduleProvider.notifier)
+                                    .set(schedule.copyWith(enabled: v)),
+                              ),
+                              if (schedule.enabled) ...[
+                                HourStepper(
+                                  label: 'Dark from',
+                                  hour: schedule.darkFromHour,
+                                  color: fit.accentText,
+                                  canDecrease: true,
+                                  canIncrease: true,
+                                  onChanged: (h) => ref
+                                      .read(themeScheduleProvider.notifier)
+                                      .set(
+                                        schedule.copyWith(
+                                          darkFromHour: _otherHour(
+                                            h,
+                                            schedule.lightFromHour,
+                                            h - schedule.darkFromHour,
+                                          ),
+                                        ),
+                                      ),
+                                ),
+                                const SizedBox(height: Gap.xs),
+                                HourStepper(
+                                  label: 'Light from',
+                                  hour: schedule.lightFromHour,
+                                  color: fit.accentText,
+                                  canDecrease: true,
+                                  canIncrease: true,
+                                  onChanged: (h) => ref
+                                      .read(themeScheduleProvider.notifier)
+                                      .set(
+                                        schedule.copyWith(
+                                          lightFromHour: _otherHour(
+                                            h,
+                                            schedule.darkFromHour,
+                                            h - schedule.lightFromHour,
+                                          ),
+                                        ),
+                                      ),
+                                ),
+                              ],
+                              const SizedBox(height: Gap.xs),
+                              Text('Food preference', style: text.labelSmall),
+                              const SizedBox(height: Gap.xs),
+                              Wrap(
+                                spacing: Gap.xs,
+                                runSpacing: Gap.xs,
+                                children: CuisinePreference.values.map((c) {
+                                  return ChoiceChip(
+                                    label: Text(c.label),
+                                    selected: profile.cuisinePreference == c,
+                                    onSelected: (_) => updateProfile(
+                                      profile.copyWith(cuisinePreference: c),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: Icon(LucideIcons.heartPulse, color: fit.water),
-                        title: const Text('Health Connect and Apple Health'),
-                        subtitle: const Text(
-                          'Authorize read-only steps and weight',
-                        ),
-                        trailing: const Icon(
-                          LucideIcons.chevronRight,
-                          size: 18,
-                        ),
-                        onTap: () async {
-                          final ok = await SensorHealthService.instance
-                              .requestHealthAuthorization();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  ok
-                                      ? 'Health permissions updated'
-                                      : 'Health service unavailable or denied',
-                                ),
+                      const SizedBox(height: Gap.md),
+                      const GoalsSettingsCard(),
+                      const SizedBox(height: Gap.md),
+                      const RemindersSettingsCard(),
+                      const SizedBox(height: Gap.md),
+                      const ConnectionsSettingsCard(),
+                      const SizedBox(height: Gap.md),
+                      Card(
+                        child: Column(
+                          children: [
+                            ListTile(
+                              leading: Icon(
+                                LucideIcons.download,
+                                color: fit.accentText,
                               ),
-                            );
-                          }
-                        },
+                              title: const Text('Export data (JSON)'),
+                              subtitle: const Text(
+                                'View or copy all local Fit One records',
+                              ),
+                              trailing: const Icon(
+                                LucideIcons.chevronRight,
+                                size: 18,
+                              ),
+                              onTap: () => _showJsonExportDialog(context),
+                            ),
+                            const Divider(height: 1),
+                            ListTile(
+                              leading: Icon(
+                                LucideIcons.trash2,
+                                color: colors.error,
+                              ),
+                              title: Text(
+                                'Delete all data',
+                                style: TextStyle(color: colors.error),
+                              ),
+                              subtitle: const Text(
+                                'Clear all logs and restart onboarding',
+                              ),
+                              onTap: () => _confirmDeleteAll(context, ref),
+                            ),
+                          ],
+                        ),
                       ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: Icon(
-                          LucideIcons.download,
-                          color: fit.accentText,
+                      const SizedBox(height: Gap.md),
+                      Container(
+                        padding: Insets.card,
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHigh,
+                          borderRadius: Radii.cardBorder,
                         ),
-                        title: const Text('Export data (JSON)'),
-                        subtitle: const Text(
-                          'View or copy all local Fit One records',
+                        child: Text(
+                          'Fit One gives general wellness guidance, not medical advice. All data stays on your device.',
+                          style: text.bodyMedium,
                         ),
-                        trailing: const Icon(
-                          LucideIcons.chevronRight,
-                          size: 18,
-                        ),
-                        onTap: () => _showJsonExportDialog(context),
                       ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: Icon(LucideIcons.trash2, color: colors.error),
-                        title: Text(
-                          'Delete all data',
-                          style: TextStyle(color: colors.error),
-                        ),
-                        subtitle: const Text(
-                          'Clear all logs and restart onboarding',
-                        ),
-                        onTap: () => _confirmDeleteAll(context, ref),
-                      ),
+                      const SizedBox(height: Gap.lg),
+                      const _AppFooter(),
                     ],
                   ),
-                ),
-                const SizedBox(height: Gap.md),
-                Container(
-                  padding: Insets.card,
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerHigh,
-                    borderRadius: Radii.cardBorder,
-                  ),
-                  child: Text(
-                    'Fit One gives general wellness guidance, not medical advice. All data stays on your device.',
-                    style: text.bodyMedium,
-                  ),
-                ),
-                const SizedBox(height: Gap.lg),
-                const _AppFooter(),
-              ],
-            ),
-            const ProgressScreen(embedded: true),
-            const RecompScreen(),
+                  const GuideTab(),
                 ],
               ),
             ),
@@ -389,7 +322,7 @@ Card(
           ),
           TextButton(
             onPressed: () {
-              HapticFeedback.heavyImpact();
+              Haptics.heavy();
               Navigator.pop(dlgCtx, true);
             },
             child: Text('Delete', style: TextStyle(color: dlgCtx.colors.error)),
@@ -437,6 +370,11 @@ class _ProfileHeader extends ConsumerWidget {
               ],
             ),
           ),
+          IconButton(
+            tooltip: 'Edit your details',
+            icon: const Icon(LucideIcons.pencil),
+            onPressed: () => openEditProfile(context),
+          ),
         ],
       ),
     );
@@ -457,10 +395,7 @@ class _AppFooter extends StatelessWidget {
           style: text.labelLarge?.copyWith(color: muted),
         ),
         const SizedBox(height: Gap.xxs),
-        Text(
-          'Created by ${AppInfo.author}',
-          style: text.titleMedium,
-        ),
+        Text('Created by ${AppInfo.author}', style: text.titleMedium),
         const SizedBox(height: Gap.xxs),
         Text(
           '\u00a9 ${AppInfo.year} ${AppInfo.author}. All rights reserved.',

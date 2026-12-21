@@ -15,6 +15,18 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+// flutter_blue_plus 1.x still compiles against Android 33, but the AndroidX
+// libraries the app now uses need 34+. Raise only its compileSdk (this does
+// not change which phones it runs on).
+subprojects {
+    if (project.name == "flutter_blue_plus") {
+        project.afterEvaluate {
+            val android = project.extensions.findByName("android")
+                as? com.android.build.gradle.BaseExtension
+            android?.compileSdkVersion(36)
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }

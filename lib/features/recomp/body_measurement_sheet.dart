@@ -7,6 +7,7 @@ import '../../core/providers/fit_providers.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/recomp_calculator.dart';
+import '../../core/utils/haptics.dart';
 
 Future<void> showBodyMeasurementSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -48,12 +49,26 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
     200,
     required: true,
   );
-  late final _Field neck =
-      _Field('Neck', 'Just below the Adam\'s apple', 20, 70);
+  late final _Field neck = _Field(
+    'Neck',
+    'Just below the Adam\'s apple',
+    20,
+    70,
+  );
   late final _Field hip = _Field('Hip', 'Widest part of the hips', 50, 200);
   late final _Field chest = _Field('Chest', 'Across the nipple line', 50, 200);
-  late final _Field arm = _Field('Upper arm', 'Flexed, midpoint of the biceps', 15, 70);
-  late final _Field thigh = _Field('Thigh', 'Midway between hip and knee', 30, 110);
+  late final _Field arm = _Field(
+    'Upper arm',
+    'Flexed, midpoint of the biceps',
+    15,
+    70,
+  );
+  late final _Field thigh = _Field(
+    'Thigh',
+    'Midway between hip and knee',
+    30,
+    110,
+  );
 
   List<_Field> get _all => [waist, neck, hip, chest, arm, thigh];
 
@@ -108,8 +123,10 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
 
   Future<void> _save() async {
     if (!_validate()) return;
-    HapticFeedback.lightImpact();
-    await ref.read(bodyMeasurementsProvider.notifier).save(
+    Haptics.light();
+    await ref
+        .read(bodyMeasurementsProvider.notifier)
+        .save(
           waistCm: _parse(waist),
           neckCm: _parse(neck),
           hipCm: _parse(hip),
@@ -152,9 +169,7 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
     final needsHip = sex != BiologicalSex.male;
 
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
         child: Column(

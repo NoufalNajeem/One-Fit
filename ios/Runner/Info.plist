@@ -33,7 +33,9 @@
 	<key>NSMotionUsageDescription</key>
 	<string>Fit One uses motion and pedometer data to count your daily steps and detect prolonged sitting.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Fit One reads step count, active calories, and weight from Apple Health to keep your progress synced.</string>
+	<string>Fit One reads your steps, active calories, weight, workouts, heart rate, resting heart rate, sleep and walking distance from Apple Health to show them in the app. It only reads; nothing is changed or shared.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Fit One connects to Bluetooth heart rate monitors and smart scales you choose, to show your live heart rate during workouts and log your weight.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

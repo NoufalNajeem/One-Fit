@@ -31,7 +31,10 @@ void main() {
     // Mon 19 Oct 2026 10:00, summary at 19:00 -> fires today (Mon), next = Tue
     expect(
       WorkoutAnalytics.nextWorkoutSummaryLabel(
-        plans: plans, now: DateTime(2026, 10, 19, 10), summaryHour: 19),
+        plans: plans,
+        now: DateTime(2026, 10, 19, 10),
+        summaryHour: 19,
+      ),
       'Tomorrow: Push',
     );
   });
@@ -40,7 +43,10 @@ void main() {
     // Mon 20:00, summary already passed -> fires Tue, next = Wed
     expect(
       WorkoutAnalytics.nextWorkoutSummaryLabel(
-        plans: plans, now: DateTime(2026, 10, 19, 20), summaryHour: 19),
+        plans: plans,
+        now: DateTime(2026, 10, 19, 20),
+        summaryHour: 19,
+      ),
       'Tomorrow: Legs + Abs',
     );
   });
@@ -49,13 +55,19 @@ void main() {
     // Wed fires Wed, next = Thu rest
     expect(
       WorkoutAnalytics.nextWorkoutSummaryLabel(
-        plans: plans, now: DateTime(2026, 10, 21, 9), summaryHour: 19),
+        plans: plans,
+        now: DateTime(2026, 10, 21, 9),
+        summaryHour: 19,
+      ),
       'Tomorrow: Rest day',
     );
     // Sun fires Sun, next = Mon
     expect(
       WorkoutAnalytics.nextWorkoutSummaryLabel(
-        plans: plans, now: DateTime(2026, 10, 25, 9), summaryHour: 19),
+        plans: plans,
+        now: DateTime(2026, 10, 25, 9),
+        summaryHour: 19,
+      ),
       'Tomorrow: Chest + Pull',
     );
   });
@@ -63,7 +75,10 @@ void main() {
   test('falls back when plan list is incomplete', () {
     expect(
       WorkoutAnalytics.nextWorkoutSummaryLabel(
-        plans: const [], now: DateTime(2026, 10, 19, 9), summaryHour: 19),
+        plans: const [],
+        now: DateTime(2026, 10, 19, 9),
+        summaryHour: 19,
+      ),
       'your next workout',
     );
   });

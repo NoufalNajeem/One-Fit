@@ -92,8 +92,11 @@ class ValueAdjuster extends StatelessWidget {
                       children: [
                         Text(valueText, style: text.titleMedium),
                         const SizedBox(width: Gap.xs),
-                        Icon(LucideIcons.pencil,
-                            size: 14, color: context.fit.accentText),
+                        Icon(
+                          LucideIcons.pencil,
+                          size: 14,
+                          color: context.fit.accentText,
+                        ),
                       ],
                     ),
                   ),
@@ -152,15 +155,18 @@ class _TypeValueDialog extends StatefulWidget {
 }
 
 class _TypeValueDialogState extends State<_TypeValueDialog> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initialText);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _controller.selection =
-        TextSelection(baseOffset: 0, extentOffset: _controller.text.length);
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _controller.text.length,
+    );
   }
 
   @override

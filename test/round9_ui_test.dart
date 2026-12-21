@@ -20,7 +20,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 final _png = base64Decode(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+);
 
 class _FakeSource implements PhotoSource {
   _FakeSource(this.path);
@@ -34,29 +35,30 @@ UserProfile _profile({
   double weight = 74,
   double? goalKg = 70,
   int adj = 0,
-}) =>
-    UserProfile(
-      name: 'Noufal Najeem',
-      birthYear: DateTime.now().year - 28,
-      sex: BiologicalSex.male,
-      heightCm: 172,
-      weightKg: weight,
-      activityLevel: ActivityLevel.moderate,
-      goalType: goal,
-      goalWeightKg: goalKg,
-      calorieAdjustmentKcal: adj,
-      onboardingComplete: true,
-    );
+}) => UserProfile(
+  name: 'Noufal Najeem',
+  birthYear: DateTime.now().year - 28,
+  sex: BiologicalSex.male,
+  heightCm: 172,
+  weightKg: weight,
+  activityLevel: ActivityLevel.moderate,
+  goalType: goal,
+  goalWeightKg: goalKg,
+  calorieAdjustmentKcal: adj,
+  onboardingComplete: true,
+);
 
 Future<void> _seedWeights(List<(int daysAgo, double kg)> points) async {
   final now = DateTime.now();
   for (final (d, kg) in points) {
     final at = now.subtract(Duration(days: d));
-    await FitStorage.upsertWeightEntry(WeightEntry(
-      dateKey: FitStorage.dateKey(at),
-      weightKg: kg,
-      recordedAt: at,
-    ));
+    await FitStorage.upsertWeightEntry(
+      WeightEntry(
+        dateKey: FitStorage.dateKey(at),
+        weightKg: kg,
+        recordedAt: at,
+      ),
+    );
   }
 }
 
@@ -67,7 +69,9 @@ Future<void> _settle(WidgetTester tester, {int ms = 80}) async {
 
 Future<void> _waitUntil(WidgetTester tester, bool Function() done) async {
   for (var i = 0; i < 60 && !done(); i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
     await tester.pump();
   }
   await tester.pumpAndSettle();
@@ -81,10 +85,9 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     GoogleFonts.config.allowRuntimeFetching = false;
     await FitStorage.init(inMemoryForTests: true);
-    foods = (jsonDecode(File('assets/data/foods.json').readAsStringSync()) as List)
-        .whereType<Map>()
-        .map(FoodItem.fromMap)
-        .toList();
+    foods = (jsonDecode(
+      File('assets/data/foods.json').readAsStringSync(),
+    ) as List).whereType<Map>().map(FoodItem.fromMap).toList();
   });
 
   setUp(() async {
@@ -107,9 +110,15 @@ void main() {
     return [
       photoSourceProvider.overrideWithValue(_FakeSource(png.path)),
       photoStoreProvider.overrideWithValue(
-          ProgressPhotoStore(baseDir: () async => Directory('${tmp.path}/photos'))),
+        ProgressPhotoStore(
+          baseDir: () async => Directory('${tmp.path}/photos'),
+        ),
+      ),
       avatarStoreProvider.overrideWithValue(
-          ProgressPhotoStore(baseDir: () async => Directory('${tmp.path}/avatar'))),
+        ProgressPhotoStore(
+          baseDir: () async => Directory('${tmp.path}/avatar'),
+        ),
+      ),
       bundledFoodsProvider.overrideWith((ref) async => foods),
     ];
   }
@@ -130,29 +139,32 @@ void main() {
     return ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
   }
 
-  testWidgets('type-or-tap control: tap +/-, type a value, stays in range',
-      (tester) async {
+  testWidgets('type-or-tap control: tap +/-, type a value, stays in range', (
+    tester,
+  ) async {
     var value = 70.0;
     phone(tester);
-    await tester.pumpWidget(MaterialApp(
-      theme: AppTheme.dark(),
-      home: Scaffold(
-        body: StatefulBuilder(
-          builder: (context, setState) => ValueAdjuster(
-            label: 'Weight',
-            value: value,
-            min: 30,
-            max: 100,
-            step: 0.5,
-            valueText: '${value.toStringAsFixed(1)} kg',
-            inputText: value.toStringAsFixed(1),
-            inputSuffix: 'kg',
-            parseInput: (t) => double.tryParse(t),
-            onChanged: (v) => setState(() => value = v),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => ValueAdjuster(
+              label: 'Weight',
+              value: value,
+              min: 30,
+              max: 100,
+              step: 0.5,
+              valueText: '${value.toStringAsFixed(1)} kg',
+              inputText: value.toStringAsFixed(1),
+              inputSuffix: 'kg',
+              parseInput: (t) => double.tryParse(t),
+              onChanged: (v) => setState(() => value = v),
+            ),
           ),
         ),
       ),
-    ));
+    );
     await tester.runAsync(() => GoogleFonts.pendingFonts());
     await tester.pumpAndSettle();
 
@@ -195,8 +207,9 @@ void main() {
     expect(value, 100);
   });
 
-  testWidgets('first-time setup: typed weight, goal weight and a saved plan',
-      (tester) async {
+  testWidgets('first-time setup: typed weight, goal weight and a saved plan', (
+    tester,
+  ) async {
     phone(tester, size: const Size(390, 1100));
     await tester.pumpWidget(
       MediaQuery(
@@ -206,7 +219,9 @@ void main() {
     );
     await tester.runAsync(() => GoogleFonts.pendingFonts());
     await tester.pump(Motion.long);
-    final container = ProviderScope.containerOf(tester.element(find.byType(FitOneApp)));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(FitOneApp)),
+    );
 
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
@@ -215,8 +230,12 @@ void main() {
     await tester.tap(find.text('70.0 kg'));
     await tester.pumpAndSettle();
     await tester.enterText(
-        find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)),
-        '82');
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '82',
+    );
     await tester.tap(find.text('Set'));
     await tester.pumpAndSettle();
     expect(find.text('82.0 kg'), findsOneWidget);
@@ -251,7 +270,9 @@ void main() {
 
     await tester.tap(find.text('Start'));
     await _waitUntil(
-        tester, () => container.read(userProfileProvider).onboardingComplete);
+      tester,
+      () => container.read(userProfileProvider).onboardingComplete,
+    );
     final saved = container.read(userProfileProvider);
     expect(saved.weightKg, 82);
     expect(saved.goalType, GoalType.lose);
@@ -259,38 +280,52 @@ void main() {
     expect(FitStorage.loadProfile().goalWeightKg, 76.5);
   });
 
-  testWidgets('Progress shows goal progress and offers maintenance once reached',
-      (tester) async {
-    await FitStorage.saveProfile(_profile(weight: 74, goalKg: 70));
-    await _seedWeights([(40, 80), (20, 77), (0, 74)]);
-    final container = await pumpWidget(tester, const ProgressScreen(embedded: true));
+  testWidgets(
+    'Progress shows goal progress and offers maintenance once reached',
+    (tester) async {
+      await FitStorage.saveProfile(_profile(weight: 74, goalKg: 70));
+      await _seedWeights([(40, 80), (20, 77), (0, 74)]);
+      final container = await pumpWidget(
+        tester,
+        const ProgressScreen(embedded: true),
+      );
 
-    expect(find.text('Goal weight'), findsOneWidget);
-    expect(find.textContaining('74.0 kg now, goal 70.0 kg'), findsOneWidget);
-    expect(find.textContaining('4.0 kg to go'), findsOneWidget);
-    expect(find.text('Maintain this weight'), findsNothing);
+      expect(find.text('Goal weight'), findsOneWidget);
+      expect(find.textContaining('74.0 kg now, goal 70.0 kg'), findsOneWidget);
+      expect(find.textContaining('4.0 kg to go'), findsOneWidget);
+      expect(find.text('Maintain this weight'), findsNothing);
 
-    await container.read(weightEntriesProvider.notifier).logWeight(weightKg: 69.8);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('You reached 70.0 kg'), findsOneWidget);
-    await tester.tap(find.text('Maintain this weight'));
-    await _settle(tester);
+      await container
+          .read(weightEntriesProvider.notifier)
+          .logWeight(weightKg: 69.8);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('You reached 70.0 kg'), findsOneWidget);
+      await tester.tap(find.text('Maintain this weight'));
+      await _settle(tester);
 
-    final p = container.read(userProfileProvider);
-    expect(p.goalType, GoalType.maintain);
-    expect(p.goalWeightKg, isNull);
-    expect(p.calorieAdjustmentKcal, 0);
-    expect(find.text('Goal weight'), findsNothing);
-  });
+      final p = container.read(userProfileProvider);
+      expect(p.goalType, GoalType.maintain);
+      expect(p.goalWeightKg, isNull);
+      expect(p.calorieAdjustmentKcal, 0);
+      expect(find.text('Goal weight'), findsNothing);
+    },
+  );
 
-  testWidgets('weekly check-in can lower today\'s calorie target in one tap',
-      (tester) async {
+  testWidgets('weekly check-in can lower today\'s calorie target in one tap', (
+    tester,
+  ) async {
     await FitStorage.saveProfile(_profile(weight: 80, goalKg: 74));
     // Four flat weeks on a fat-loss goal: stalled, so eat a little less.
     await _seedWeights([(27, 80), (20, 80.1), (13, 79.9), (6, 80), (0, 80)]);
-    final container = await pumpWidget(tester, const ProgressScreen(embedded: true));
+    final container = await pumpWidget(
+      tester,
+      const ProgressScreen(embedded: true),
+    );
 
-    expect(find.textContaining('Weekly check-in: Progress has stalled'), findsOneWidget);
+    expect(
+      find.textContaining('Weekly check-in: Progress has stalled'),
+      findsOneWidget,
+    );
     final before = container.read(nutritionPlanProvider).targetCalories;
 
     await tester.tap(find.text('Eat 150 kcal less a day'));
@@ -303,37 +338,54 @@ void main() {
     expect(find.textContaining('weekly tweak of -150 kcal'), findsOneWidget);
   });
 
-  testWidgets('profile: picture, three tabs, and the creator credit',
-      (tester) async {
+  testWidgets('profile: picture, four tabs, and the creator credit', (
+    tester,
+  ) async {
     await FitStorage.saveProfile(_profile());
     final container = await pumpWidget(tester, const ProfileScreen());
 
-    for (final t in ['Settings', 'Progress', 'Recomp']) {
+    for (final t in ['Settings', 'Progress', 'Recomp', 'Guide']) {
       expect(find.text(t), findsOneWidget);
     }
     expect(find.text('Noufal Najeem'), findsWidgets);
+    final tabTexts = tester
+        .widgetList<Tab>(find.byType(Tab))
+        .map((t) => t.text)
+        .toList();
+    expect(tabTexts, ['Progress', 'Recomp', 'Settings', 'Guide']);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
 
     // Credit and version at the bottom of Settings.
     final settingsList = find
         .byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down)
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
         .first;
-    await tester.scrollUntilVisible(find.text('Created by Noufal Najeem'), 300,
-        scrollable: settingsList);
+    await tester.scrollUntilVisible(
+      find.text('Created by Noufal Najeem'),
+      300,
+      scrollable: settingsList,
+    );
     expect(find.text('Created by Noufal Najeem'), findsOneWidget);
     expect(find.textContaining('Fit One v1.0.'), findsOneWidget);
     expect(find.textContaining('free-exercise-db'), findsOneWidget);
 
     // Add a profile picture from the gallery.
-    await tester.scrollUntilVisible(find.byType(ProfileScreen), -300,
-        scrollable: settingsList);
+    await tester.scrollUntilVisible(
+      find.byType(ProfileScreen),
+      -300,
+      scrollable: settingsList,
+    );
     await tester.tap(find.bySemanticsLabel('Profile picture. Tap to change.'));
     await tester.pumpAndSettle();
     expect(find.text('Take a photo'), findsOneWidget);
     expect(find.text('Remove photo'), findsNothing);
     await tester.tap(find.text('Choose from gallery'));
     await _waitUntil(
-        tester, () => container.read(userProfileProvider).avatarFileName != null);
+      tester,
+      () => container.read(userProfileProvider).avatarFileName != null,
+    );
 
     final name = container.read(userProfileProvider).avatarFileName!;
     final file = File('${tmp.path}/avatar/$name');
@@ -345,18 +397,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Remove photo'), findsOneWidget);
     await tester.tap(find.text('Remove photo'));
-    await _waitUntil(tester,
-        () => container.read(userProfileProvider).avatarFileName == null && !file.existsSync());
+    await _waitUntil(
+      tester,
+      () =>
+          container.read(userProfileProvider).avatarFileName == null &&
+          !file.existsSync(),
+    );
     expect(file.existsSync(), isFalse);
   });
 
-  testWidgets('food sheet: adjust the number of items or type the weight',
-      (tester) async {
-    final container = await pumpWidget(tester, const Scaffold(body: NutritionScreen()));
+  testWidgets('food sheet: adjust the number of items or type the weight', (
+    tester,
+  ) async {
+    final container = await pumpWidget(
+      tester,
+      const Scaffold(body: NutritionScreen()),
+    );
     await tester.tap(find.text('Food search'));
     await tester.pumpAndSettle();
     for (var i = 0; i < 60 && find.byType(TextField).evaluate().isEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      );
       await tester.pump();
     }
     await tester.enterText(find.byType(TextField).first, 'eggs whole');
@@ -373,7 +435,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3'), findsWidgets);
     expect(find.textContaining('1.5 servings'), findsOneWidget);
-    expect(tester.widget<TextField>(find.widgetWithText(TextField, '150')).controller!.text, '150');
+    expect(
+      tester
+          .widget<TextField>(find.widgetWithText(TextField, '150'))
+          .controller!
+          .text,
+      '150',
+    );
 
     // Type a weight: 200 g is 4 eggs.
     await tester.enterText(find.widgetWithText(TextField, '150'), '200');
@@ -386,6 +454,12 @@ void main() {
     final logged = container.read(foodLogProvider);
     expect(logged, hasLength(1));
     expect(logged.single.servings, closeTo(2.0, 0.001));
-    expect(logged.single.calories, closeTo(foods.firstWhere((f) => f.name.startsWith('Eggs, whole')).calories * 2, 1));
+    expect(
+      logged.single.calories,
+      closeTo(
+        foods.firstWhere((f) => f.name.startsWith('Eggs, whole')).calories * 2,
+        1,
+      ),
+    );
   });
 }

@@ -124,8 +124,10 @@ class _ProteinGuideTab extends StatelessWidget {
                   children: [
                     Icon(LucideIcons.award, color: fit.protein, size: 20),
                     const SizedBox(width: Gap.xs),
-                    Text('What first-class protein means',
-                        style: text.titleMedium),
+                    Text(
+                      'What first-class protein means',
+                      style: text.titleMedium,
+                    ),
                   ],
                 ),
                 const SizedBox(height: Gap.xs),
@@ -169,7 +171,11 @@ class _ProteinGuideTab extends StatelessWidget {
             children: vegPairs.map((p) {
               return ListTile(
                 dense: true,
-                leading: Icon(LucideIcons.sparkles, size: 16, color: fit.accentText),
+                leading: Icon(
+                  LucideIcons.sparkles,
+                  size: 16,
+                  color: fit.accentText,
+                ),
                 title: Text(p.$1, style: text.bodyLarge),
                 subtitle: Text(p.$2, style: text.bodyMedium),
               );
@@ -184,10 +190,7 @@ class _ProteinGuideTab extends StatelessWidget {
 }
 
 class _AllTipsTab extends ConsumerWidget {
-  const _AllTipsTab({
-    required this.selectedGoal,
-    required this.onGoalChanged,
-  });
+  const _AllTipsTab({required this.selectedGoal, required this.onGoalChanged});
 
   final String selectedGoal;
   final ValueChanged<String> onGoalChanged;
@@ -294,8 +297,10 @@ class _WarmupGuideTab extends StatelessWidget {
                   children: [
                     Icon(LucideIcons.flame, color: fit.calories, size: 20),
                     const SizedBox(width: Gap.xs),
-                    Text('Why warm up dynamically first?',
-                        style: text.titleMedium),
+                    Text(
+                      'Why warm up dynamically first?',
+                      style: text.titleMedium,
+                    ),
                   ],
                 ),
                 const SizedBox(height: Gap.xs),
@@ -319,8 +324,10 @@ class _WarmupGuideTab extends StatelessWidget {
                   children: [
                     Icon(LucideIcons.wind, color: fit.water, size: 20),
                     const SizedBox(width: Gap.xs),
-                    Text('Why stretch statically after?',
-                        style: text.titleMedium),
+                    Text(
+                      'Why stretch statically after?',
+                      style: text.titleMedium,
+                    ),
                   ],
                 ),
                 const SizedBox(height: Gap.xs),
@@ -406,10 +413,7 @@ class _DisclaimerFooter extends StatelessWidget {
         color: context.colors.surfaceContainerHigh,
         borderRadius: Radii.cardBorder,
       ),
-      child: Text(
-        _wellnessDisclaimer,
-        style: context.text.bodyMedium,
-      ),
+      child: Text(_wellnessDisclaimer, style: context.text.bodyMedium),
     );
   }
 }

@@ -52,6 +52,13 @@ class _FitOneAppState extends ConsumerState<FitOneApp> {
       themeMode: themeMode,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
+      // A tap on empty space ends typing, so no cursor keeps blinking.
+      builder: (context, child) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        excludeFromSemantics: true,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+        child: child,
+      ),
       home: AnimatedSwitcher(
         duration: motionDuration(context, Motion.medium),
         child: onboardingComplete

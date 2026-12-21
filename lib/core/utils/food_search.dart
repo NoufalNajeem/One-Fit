@@ -231,8 +231,12 @@ List<FoodMatchResult> searchFoods({
     if (aViaAlias != bViaAlias) return aViaAlias.compareTo(bViaAlias);
 
     if (cuisinePreference == CuisinePreference.kerala) {
-      final aK = (a.food.cuisine == 'kerala' || a.food.category == 'Kerala') ? 0 : 1;
-      final bK = (b.food.cuisine == 'kerala' || b.food.category == 'Kerala') ? 0 : 1;
+      final aK = (a.food.cuisine == 'kerala' || a.food.category == 'Kerala')
+          ? 0
+          : 1;
+      final bK = (b.food.cuisine == 'kerala' || b.food.category == 'Kerala')
+          ? 0
+          : 1;
       if (aK != bK) return aK.compareTo(bK);
     }
     return a.food.name.compareTo(b.food.name);

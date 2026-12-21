@@ -22,36 +22,39 @@ abstract final class AppTheme {
     final surfaceContainerHigh = isDark
         ? AppColors.darkSurfaceContainerHigh
         : AppColors.lightSurfaceContainerHigh;
-    final onSurface =
-        isDark ? AppColors.darkOnSurface : AppColors.lightOnSurface;
+    final onSurface = isDark
+        ? AppColors.darkOnSurface
+        : AppColors.lightOnSurface;
     final onSurfaceVariant = isDark
         ? AppColors.darkOnSurfaceVariant
         : AppColors.lightOnSurfaceVariant;
-    final outlineVariant =
-        isDark ? AppColors.darkOutlineVariant : AppColors.lightOutlineVariant;
+    final outlineVariant = isDark
+        ? AppColors.darkOutlineVariant
+        : AppColors.lightOutlineVariant;
     final error = isDark ? AppColors.darkError : AppColors.lightError;
     final water = isDark ? AppColors.darkWater : AppColors.lightWater;
     final tokens = isDark ? FitTokens.dark : FitTokens.light;
 
-    final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.orange,
-      brightness: brightness,
-    ).copyWith(
-      primary: AppColors.orange,
-      onPrimary: AppColors.onOrange,
-      secondary: water,
-      onSecondary: AppColors.onOrange,
-      secondaryContainer: surfaceContainerHigh,
-      onSecondaryContainer: onSurface,
-      surface: surface,
-      surfaceContainer: surfaceContainer,
-      surfaceContainerHigh: surfaceContainerHigh,
-      surfaceContainerHighest: surfaceContainerHigh,
-      onSurface: onSurface,
-      onSurfaceVariant: onSurfaceVariant,
-      outlineVariant: outlineVariant,
-      error: error,
-    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: AppColors.orange,
+          brightness: brightness,
+        ).copyWith(
+          primary: AppColors.orange,
+          onPrimary: AppColors.onOrange,
+          secondary: water,
+          onSecondary: AppColors.onOrange,
+          secondaryContainer: surfaceContainerHigh,
+          onSecondaryContainer: onSurface,
+          surface: surface,
+          surfaceContainer: surfaceContainer,
+          surfaceContainerHigh: surfaceContainerHigh,
+          surfaceContainerHighest: surfaceContainerHigh,
+          onSurface: onSurface,
+          onSurfaceVariant: onSurfaceVariant,
+          outlineVariant: outlineVariant,
+          error: error,
+        );
 
     final textTheme = AppTypography.build(brightness);
 
@@ -85,6 +88,8 @@ abstract final class AppTheme {
           textStyle: textTheme.labelLarge,
         ),
       ),
+      // Every message bar gets an X so it can be closed at once.
+      snackBarTheme: const SnackBarThemeData(showCloseIcon: true),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: AppColors.orange,
         foregroundColor: AppColors.onOrange,
@@ -129,7 +134,10 @@ abstract final class AppTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surfaceContainer,
         indicatorColor: AppColors.orange.withValues(alpha: 0.18),
-        selectedIconTheme: const IconThemeData(color: AppColors.orange, size: 22),
+        selectedIconTheme: const IconThemeData(
+          color: AppColors.orange,
+          size: 22,
+        ),
         unselectedIconTheme: IconThemeData(color: onSurfaceVariant, size: 22),
         selectedLabelTextStyle: textTheme.labelSmall?.copyWith(
           fontWeight: FontWeight.w600,

@@ -1,3 +1,5 @@
+import '../../core/widgets/name_field.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,7 +43,10 @@ Future<void> showStarterSplitPickerSheet(
                   child: Card(
                     child: ListTile(
                       contentPadding: Insets.card,
-                      leading: Icon(LucideIcons.calendarDays, color: fit.accentText),
+                      leading: Icon(
+                        LucideIcons.calendarDays,
+                        color: fit.accentText,
+                      ),
                       title: Text(split.name, style: text.titleMedium),
                       subtitle: Text(split.subtitle, style: text.bodyMedium),
                       trailing: FilledButton.tonal(
@@ -121,9 +126,7 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
     super.initState();
     _isRestDay = widget.initialPlan.isRestDay;
     _labelCtrl = TextEditingController(
-      text: widget.initialPlan.isRestDay
-          ? ''
-          : widget.initialPlan.displayLabel,
+      text: widget.initialPlan.isRestDay ? '' : widget.initialPlan.displayLabel,
     );
     _planned = List<PlannedExercise>.from(
       widget.initialPlan.effectivePlannedExercises,
@@ -141,7 +144,9 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
     final label = _labelCtrl.text.trim().isEmpty
         ? 'Workout'
         : _labelCtrl.text.trim();
-    await ref.read(routinesProvider.notifier).saveDayPlan(
+    await ref
+        .read(routinesProvider.notifier)
+        .saveDayPlan(
           weekday: widget.weekday,
           dayLabel: label,
           isRestDay: _isRestDay,
@@ -154,8 +159,7 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
     var search = '';
     MuscleGroup? muscleFilter;
     final available = widget.allExercises
-        .where((e) =>
-            e.category.isPlannable)
+        .where((e) => e.category.isPlannable)
         .toList();
     final selected = _planned.map((e) => e.exerciseId).toSet();
 
@@ -217,8 +221,9 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
                                 label: Text(m.label),
                                 selected: muscleFilter == m,
                                 onSelected: (_) => setSheetState(
-                                  () => muscleFilter =
-                                      muscleFilter == m ? null : m,
+                                  () => muscleFilter = muscleFilter == m
+                                      ? null
+                                      : m,
                                 ),
                               ),
                             ),
@@ -265,10 +270,12 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
                             for (final id in selected) {
                               if (!_planned.any((p) => p.exerciseId == id)) {
                                 final ex = _byId[id];
-                                final minR = int.tryParse(
+                                final minR =
+                                    int.tryParse(
                                       RegExp(r'\d+')
                                               .firstMatch(
-                                                  ex?.defaultReps ?? '8')
+                                                ex?.defaultReps ?? '8',
+                                              )
                                               ?.group(0) ??
                                           '8',
                                     ) ??
@@ -347,7 +354,9 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
     final label = _labelCtrl.text.trim().isEmpty
         ? 'Workout'
         : _labelCtrl.text.trim();
-    await ref.read(routinesProvider.notifier).saveDayPlan(
+    await ref
+        .read(routinesProvider.notifier)
+        .saveDayPlan(
           weekday: targetWd,
           dayLabel: label,
           isRestDay: _isRestDay,
@@ -405,15 +414,15 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
                     valueText: '$minReps',
                     onMinus: minReps > 1
                         ? () => setSheetState(() {
-                              minReps--;
-                              if (maxReps < minReps) maxReps = minReps;
-                            })
+                            minReps--;
+                            if (maxReps < minReps) maxReps = minReps;
+                          })
                         : null,
                     onPlus: minReps < 60
                         ? () => setSheetState(() {
-                              minReps++;
-                              if (maxReps < minReps) maxReps = minReps;
-                            })
+                            minReps++;
+                            if (maxReps < minReps) maxReps = minReps;
+                          })
                         : null,
                   ),
                   _TargetStepperRow(
@@ -473,10 +482,7 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
       appBar: AppBar(
         title: Text('$dayName plan'),
         actions: [
-          FilledButton(
-            onPressed: _saveAndClose,
-            child: const Text('Save'),
-          ),
+          FilledButton(onPressed: _saveAndClose, child: const Text('Save')),
           const SizedBox(width: Gap.sm),
         ],
       ),
@@ -491,13 +497,10 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
             onChanged: (v) => setState(() => _isRestDay = v),
           ),
           if (!_isRestDay) ...[
-            TextField(
+            NameField(
               controller: _labelCtrl,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Day label',
-                hintText: 'e.g. Chest + Pull, Push, Legs + Abs',
-              ),
+              label: 'Day label',
+              hint: 'e.g. Chest + Pull, Push, Legs + Abs',
             ),
             const SizedBox(height: Gap.sm),
             Wrap(
@@ -558,7 +561,10 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
                     margin: const EdgeInsets.only(bottom: Gap.xs),
                     child: ListTile(
                       leading: const Icon(LucideIcons.gripVertical, size: 18),
-                      title: Text(ex?.name ?? p.exerciseId, style: text.titleMedium),
+                      title: Text(
+                        ex?.name ?? p.exerciseId,
+                        style: text.titleMedium,
+                      ),
                       subtitle: Text(
                         '${p.targetSets} sets × ${p.formattedReps} · ${p.restSeconds}s rest',
                         style: text.bodyMedium?.copyWith(color: fit.accentText),
@@ -569,7 +575,10 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
                           IconButton(
                             tooltip: 'Edit targets',
                             onPressed: () => _editTargets(idx),
-                            icon: const Icon(LucideIcons.slidersHorizontal, size: 18),
+                            icon: const Icon(
+                              LucideIcons.slidersHorizontal,
+                              size: 18,
+                            ),
                           ),
                           IconButton(
                             tooltip: 'Remove exercise',

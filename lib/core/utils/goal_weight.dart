@@ -69,12 +69,14 @@ abstract final class GoalWeight {
       case GoalType.lose:
         if (goalKg >= currentKg) {
           return const GoalWeightCheck(
-            error: 'For fat loss, the goal weight must be below your weight now.',
+            error:
+                'For fat loss, the goal weight must be below your weight now.',
           );
         }
         if (bmi < 18.5) {
           return GoalWeightCheck(
-            error: 'That is below a healthy BMI (18.5). '
+            error:
+                'That is below a healthy BMI (18.5). '
                 'Choose ${minHealthyKg(heightCm).ceil()} kg or more.',
           );
         }
@@ -110,7 +112,7 @@ abstract final class GoalWeight {
     if (goal == GoalType.maintain) return null;
     final diff = (goalKg - currentKg).abs();
     if (diff < 0.25) return null;
-    final kgPerWeek = pace.kcalDelta * 7 / 7700;
+    final kgPerWeek = pace.kcalFor(goal) * 7 / 7700;
     return (diff / kgPerWeek).ceil();
   }
 
@@ -119,12 +121,11 @@ abstract final class GoalWeight {
     required GoalType goal,
     required double currentKg,
     required double goalKg,
-  }) =>
-      switch (goal) {
-        GoalType.lose => currentKg <= goalKg + 0.05,
-        GoalType.gain => currentKg >= goalKg - 0.05,
-        GoalType.maintain => false,
-      };
+  }) => switch (goal) {
+    GoalType.lose => currentKg <= goalKg + 0.05,
+    GoalType.gain => currentKg >= goalKg - 0.05,
+    GoalType.maintain => false,
+  };
 
   /// 0..1 progress from [startKg] to [goalKg].
   static double progress({
@@ -135,5 +136,24 @@ abstract final class GoalWeight {
     final total = goalKg - startKg;
     if (total.abs() < 0.01) return 1;
     return ((currentKg - startKg) / total).clamp(0.0, 1.0);
+  }
+
+  /// How full the Weight ring on Today is.
+  ///
+  /// Losing weight: full on the first weigh-in, shrinking to empty at the
+  /// goal. Gaining weight: empty on the first weigh-in, growing to full at the
+  /// goal. With no goal (or start equal to goal) the ring stays full.
+  static double ringFill({
+    required double startKg,
+    required double currentKg,
+    required double? goalKg,
+  }) {
+    if (goalKg == null || (goalKg - startKg).abs() < 0.01) return 1;
+    final done = progress(
+      startKg: startKg,
+      currentKg: currentKg,
+      goalKg: goalKg,
+    );
+    return goalKg < startKg ? 1 - done : done;
   }
 }

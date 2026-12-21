@@ -6,11 +6,11 @@ import 'package:fit_one/core/utils/health_calculators.dart';
 import 'package:fit_one/core/utils/workout_analytics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-List<Exercise> _load() => (jsonDecode(File('assets/data/exercises.json').readAsStringSync())
-        as List)
-    .whereType<Map>()
-    .map(Exercise.fromMap)
-    .toList();
+List<Exercise> _load() =>
+    (jsonDecode(File('assets/data/exercises.json').readAsStringSync()) as List)
+        .whereType<Map>()
+        .map(Exercise.fromMap)
+        .toList();
 
 void main() {
   final all = _load();
@@ -32,20 +32,22 @@ void main() {
     }
   });
 
-  test('original exercises are still there (saved plans and history use them)',
-      () {
-    final ids = all.map((e) => e.id).toSet();
-    for (final id in [
-      'barbell_bench_press_medium_grip',
-      'barbell_full_squat',
-      'pushups',
-      'plank',
-      'wu_light_cardio',
-      'cd_chest_stretch',
-    ]) {
-      expect(ids, contains(id));
-    }
-  });
+  test(
+    'original exercises are still there (saved plans and history use them)',
+    () {
+      final ids = all.map((e) => e.id).toSet();
+      for (final id in [
+        'barbell_bench_press_medium_grip',
+        'barbell_full_squat',
+        'pushups',
+        'plank',
+        'wu_light_cardio',
+        'cd_chest_stretch',
+      ]) {
+        expect(ids, contains(id));
+      }
+    },
+  );
 
   test('gym library covers every body part with plenty of choice', () {
     final gym = inCat(WorkoutCategory.gym);
@@ -58,21 +60,31 @@ void main() {
       MuscleGroup.arms,
       MuscleGroup.core,
     ]) {
-      expect(gym.where((e) => e.muscleGroup == m).length,
-          greaterThanOrEqualTo(15),
-          reason: m.label);
+      expect(
+        gym.where((e) => e.muscleGroup == m).length,
+        greaterThanOrEqualTo(15),
+        reason: m.label,
+      );
     }
   });
 
-  test('every level has exercises, including Advanced (filter is never empty)',
-      () {
-    final gym = inCat(WorkoutCategory.gym);
-    for (final d in DifficultyLevel.values) {
-      expect(gym.where((e) => e.difficulty == d), isNotEmpty, reason: d.label);
-    }
-    expect(all.where((e) => e.difficulty == DifficultyLevel.advanced).length,
-        greaterThanOrEqualTo(15));
-  });
+  test(
+    'every level has exercises, including Advanced (filter is never empty)',
+    () {
+      final gym = inCat(WorkoutCategory.gym);
+      for (final d in DifficultyLevel.values) {
+        expect(
+          gym.where((e) => e.difficulty == d),
+          isNotEmpty,
+          reason: d.label,
+        );
+      }
+      expect(
+        all.where((e) => e.difficulty == DifficultyLevel.advanced).length,
+        greaterThanOrEqualTo(15),
+      );
+    },
+  );
 
   test('home, cardio, warm-up and stretch libraries are populated', () {
     expect(inCat(WorkoutCategory.home).length, greaterThanOrEqualTo(30));
@@ -88,9 +100,11 @@ void main() {
       MuscleGroup.arms,
       MuscleGroup.core,
     ]) {
-      expect(stretches.where((e) => e.muscleGroup == m).length,
-          greaterThanOrEqualTo(4),
-          reason: 'stretches for ${m.label}');
+      expect(
+        stretches.where((e) => e.muscleGroup == m).length,
+        greaterThanOrEqualTo(4),
+        reason: 'stretches for ${m.label}',
+      );
     }
   });
 
@@ -104,7 +118,9 @@ void main() {
     expect(WorkoutAnalytics.isTimedExercise(stretch), isTrue);
     expect(WorkoutAnalytics.timedTargetSeconds(stretch), 30);
 
-    final bench = all.firstWhere((e) => e.id == 'barbell_bench_press_medium_grip');
+    final bench = all.firstWhere(
+      (e) => e.id == 'barbell_bench_press_medium_grip',
+    );
     expect(WorkoutAnalytics.isTimedExercise(bench), isFalse);
   });
 
@@ -115,10 +131,16 @@ void main() {
   });
 
   test('cool-down gives a stretch for each muscle trained', () {
-    final back = all.firstWhere((e) =>
-        e.category == WorkoutCategory.gym && e.muscleGroup == MuscleGroup.back);
-    final biceps = all.firstWhere((e) =>
-        e.category == WorkoutCategory.gym && e.muscleGroup == MuscleGroup.arms);
+    final back = all.firstWhere(
+      (e) =>
+          e.category == WorkoutCategory.gym &&
+          e.muscleGroup == MuscleGroup.back,
+    );
+    final biceps = all.firstWhere(
+      (e) =>
+          e.category == WorkoutCategory.gym &&
+          e.muscleGroup == MuscleGroup.arms,
+    );
     final plan = HealthCalculators.selectWarmupAndCooldown(
       allExercises: all,
       routineExercises: [back, biceps],
@@ -129,8 +151,7 @@ void main() {
     expect(plan.warmups, isNotEmpty);
   });
 
-  test('only warm-ups are excluded from plans; cardio and stretches can be planned',
-      () {
+  test('only warm-ups are excluded from plans; cardio and stretches can be planned', () {
     expect(WorkoutCategory.gym.isPlannable, isTrue);
     expect(WorkoutCategory.cardio.isPlannable, isTrue);
     expect(WorkoutCategory.cooldown.isPlannable, isTrue);

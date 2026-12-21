@@ -72,10 +72,7 @@ class CompleteProteinSummary {
 }
 
 class RoutinePhasePlan {
-  const RoutinePhasePlan({
-    required this.warmups,
-    required this.cooldowns,
-  });
+  const RoutinePhasePlan({required this.warmups, required this.cooldowns});
 
   final List<Exercise> warmups;
   final List<Exercise> cooldowns;
@@ -213,7 +210,8 @@ abstract final class HealthCalculators {
       minF = 1.0;
       targetF = math.max(targetF, 1.1);
       maxF = math.max(maxF, 1.2);
-      reason = 'Age 60+ minimum (1.0–1.2 g/kg) helps maintain muscle & strength';
+      reason =
+          'Age 60+ minimum (1.0–1.2 g/kg) helps maintain muscle & strength';
     }
 
     final bmr = calculateBmr(
@@ -296,7 +294,8 @@ abstract final class HealthCalculators {
         targetCalories = rawTarget;
       }
     } else if (effectiveGoal == GoalType.gain) {
-      targetCalories = tdee + profile.goalPace.kcalDelta;
+      // Lean gain: +250 or +500 kcal a day (never more, whatever is stored).
+      targetCalories = tdee + profile.goalPace.kcalFor(GoalType.gain);
     }
 
     // Weekly check-in tweak, kept inside the same safety limits as the goal.
@@ -305,17 +304,13 @@ abstract final class HealthCalculators {
       final before = targetCalories;
       final wanted = before + profile.calorieAdjustmentKcal.clamp(-400, 400);
       targetCalories = switch (effectiveGoal) {
-        GoalType.lose => wanted.clamp(
-            math.max(safetyFloor, tdee * 0.75),
-            tdee,
-          ),
+        GoalType.lose => wanted.clamp(math.max(safetyFloor, tdee * 0.75), tdee),
         GoalType.gain => wanted.clamp(tdee, tdee + 600),
         GoalType.maintain => wanted.clamp(
-            math.max(safetyFloor, tdee - 400),
-            tdee + 400,
-          ),
-      }
-          .toDouble();
+          math.max(safetyFloor, tdee - 400),
+          tdee + 400,
+        ),
+      }.toDouble();
       appliedAdjustment = (targetCalories - before).round();
     }
 
@@ -326,8 +321,10 @@ abstract final class HealthCalculators {
     );
     final proteinG = proteinPlan.targetGrams;
     final fatG = (targetCalories * 0.25) / 9.0;
-    final remainingKcal =
-        math.max(0.0, targetCalories - (proteinG * 4.0) - (fatG * 9.0));
+    final remainingKcal = math.max(
+      0.0,
+      targetCalories - (proteinG * 4.0) - (fatG * 9.0),
+    );
     final carbsG = remainingKcal / 4.0;
 
     return NutritionPlan(
@@ -371,20 +368,6 @@ abstract final class HealthCalculators {
   }) {
     if (steps <= 0) return 0;
     return steps * 0.04 * (clampWeightKg(weightKg) / 70.0);
-  }
-
-  /// Pure check for whether water reminders should be active at [now].
-  static bool shouldScheduleWaterReminder({
-    required DateTime now,
-    required int consumedMl,
-    required int goalMl,
-    required int wakingStartHour,
-    required int wakingEndHour,
-    required bool remindersEnabled,
-  }) {
-    if (!remindersEnabled) return false;
-    if (consumedMl >= goalMl) return false;
-    return now.hour >= wakingStartHour && now.hour < wakingEndHour;
   }
 
   /// Pure check ensuring confetti plays at most once per goal per day.
@@ -440,8 +423,11 @@ abstract final class HealthCalculators {
         '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
     var streak = 0;
-    var cursor = DateTime(today.year, today.month, today.day)
-        .subtract(const Duration(days: 1));
+    var cursor = DateTime(
+      today.year,
+      today.month,
+      today.day,
+    ).subtract(const Duration(days: 1));
     while (metKeys.contains(fmtKey(cursor))) {
       streak++;
       cursor = cursor.subtract(const Duration(days: 1));
@@ -459,7 +445,9 @@ abstract final class HealthCalculators {
     OilLevel? oilLevel, {
     double servings = 1.0,
   }) {
-    final level = food.supportsOilLevel ? (oilLevel ?? OilLevel.normal) : OilLevel.normal;
+    final level = food.supportsOilLevel
+        ? (oilLevel ?? OilLevel.normal)
+        : OilLevel.normal;
     final kcalDelta = level.tspDelta * 40.0;
     final fatDelta = level.tspDelta * 4.5;
     return OilAdjustedMacros(
@@ -495,38 +483,45 @@ abstract final class HealthCalculators {
     }
 
     bool hasComplementaryPair(List<FoodLogEntry> slotLogs) {
-      final names =
-          slotLogs.map((e) => e.foodName.toLowerCase()).join(' | ');
+      final names = slotLogs.map((e) => e.foodName.toLowerCase()).join(' | ');
       final ids = slotLogs.map((e) => e.foodId.toLowerCase()).toSet();
 
       // Any single food flagged complementary (e.g. dosa, idli, rice+parippu dish)
       for (final log in slotLogs) {
         if (log.proteinQuality == ProteinQuality.complementary ||
-            foodById[log.foodId]?.proteinQuality == ProteinQuality.complementary) {
+            foodById[log.foodId]?.proteinQuality ==
+                ProteinQuality.complementary) {
           return true;
         }
       }
 
-      final hasGrain = names.contains('rice') ||
+      final hasGrain =
+          names.contains('rice') ||
           names.contains('puttu') ||
           names.contains('chapati') ||
           names.contains('appam') ||
           names.contains('pathiri') ||
           names.contains('kanji');
-      final hasLegume = names.contains('kadala') ||
+      final hasLegume =
+          names.contains('kadala') ||
           names.contains('parippu') ||
           names.contains('payar') ||
           names.contains('dal') ||
           names.contains('sambar') ||
-          ids.any((id) => id.contains('kadala') || id.contains('parippu') || id.contains('payar'));
+          ids.any(
+            (id) =>
+                id.contains('kadala') ||
+                id.contains('parippu') ||
+                id.contains('payar'),
+          );
       return hasGrain && hasLegume;
     }
 
     var completeMeals = 0;
     final missing = <MealSlot>[];
     for (final entry in bySlot.entries) {
-      final slotComplete = entry.value.any(isCompleteEntry) ||
-          hasComplementaryPair(entry.value);
+      final slotComplete =
+          entry.value.any(isCompleteEntry) || hasComplementaryPair(entry.value);
       if (slotComplete) {
         completeMeals++;
       } else {
@@ -566,8 +561,7 @@ abstract final class HealthCalculators {
 
     if (profile.cuisinePreference == CuisinePreference.kerala) {
       // Prioritize Kerala & general encouraging tips equally in deterministic rotation
-      final daySeed =
-          today.year * 372 + today.month * 31 + today.day;
+      final daySeed = today.year * 372 + today.month * 31 + today.day;
       return pool[daySeed % pool.length];
     }
     pool = pool.where((t) => t.contextTag != 'kerala').toList();
@@ -641,15 +635,21 @@ abstract final class HealthCalculators {
     if (pool.isNotEmpty) return pool.take(limit).toList();
 
     // Fallback (catalog without the common foods): lean, non-oily protein.
-    final lean = foods
-        .where((f) =>
-            f.proteinG >= 8 &&
-            !f.supportsOilLevel &&
-            f.fatG <= f.proteinG &&
-            f.calories <= 350)
-        .toList()
-      ..sort((a, b) => (b.proteinG / (b.calories + 1))
-          .compareTo(a.proteinG / (a.calories + 1)));
+    final lean =
+        foods
+            .where(
+              (f) =>
+                  f.proteinG >= 8 &&
+                  !f.supportsOilLevel &&
+                  f.fatG <= f.proteinG &&
+                  f.calories <= 350,
+            )
+            .toList()
+          ..sort(
+            (a, b) => (b.proteinG / (b.calories + 1)).compareTo(
+              a.proteinG / (a.calories + 1),
+            ),
+          );
     return lean.take(limit).toList();
   }
 
@@ -664,11 +664,16 @@ abstract final class HealthCalculators {
         .where((m) => m != MuscleGroup.fullBody)
         .toSet();
     if (targetMuscles.isEmpty) {
-      targetMuscles.addAll({MuscleGroup.chest, MuscleGroup.legs, MuscleGroup.back});
+      targetMuscles.addAll({
+        MuscleGroup.chest,
+        MuscleGroup.legs,
+        MuscleGroup.back,
+      });
     }
 
-    final warmupsAll =
-        allExercises.where((e) => e.category == WorkoutCategory.warmup).toList();
+    final warmupsAll = allExercises
+        .where((e) => e.category == WorkoutCategory.warmup)
+        .toList();
     final cooldownsAll = allExercises
         .where((e) => e.category == WorkoutCategory.cooldown)
         .toList();
@@ -677,7 +682,8 @@ abstract final class HealthCalculators {
       ...warmupsAll.where((e) => e.muscleGroup == MuscleGroup.fullBody).take(1),
       ...warmupsAll.where(
         (e) =>
-            e.muscleGroup != MuscleGroup.fullBody && e.targetsAny(targetMuscles),
+            e.muscleGroup != MuscleGroup.fullBody &&
+            e.targetsAny(targetMuscles),
       ),
     ];
     if (selectedWarmups.length < 3) {
@@ -694,9 +700,11 @@ abstract final class HealthCalculators {
     final selectedCooldowns = <Exercise>[];
     for (final muscle in targetMuscles) {
       final match = cooldownsAll
-          .where((c) =>
-              c.targetsAny({muscle}) &&
-              !selectedCooldowns.any((s) => s.id == c.id))
+          .where(
+            (c) =>
+                c.targetsAny({muscle}) &&
+                !selectedCooldowns.any((s) => s.id == c.id),
+          )
           .firstOrNull;
       if (match != null) selectedCooldowns.add(match);
     }

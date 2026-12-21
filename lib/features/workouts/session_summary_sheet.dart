@@ -72,9 +72,9 @@ class _SessionSummaryDetailScreenState
     final displayWeight = target.weightKg == null
         ? ''
         : (unitSystem == UnitSystem.imperial
-                ? UnitConverter.kgToLb(target.weightKg!)
-                : target.weightKg!)
-            .toStringAsFixed(1);
+                  ? UnitConverter.kgToLb(target.weightKg!)
+                  : target.weightKg!)
+              .toStringAsFixed(1);
     final wCtrl = TextEditingController(text: displayWeight);
     final rCtrl = TextEditingController(text: '${target.reps}');
 
@@ -87,8 +87,9 @@ class _SessionSummaryDetailScreenState
             Expanded(
               child: TextField(
                 controller: wCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: InputDecoration(
                   labelText:
                       'Weight (${unitSystem == UnitSystem.imperial ? 'lb' : 'kg'})',
@@ -118,10 +119,10 @@ class _SessionSummaryDetailScreenState
               final nextKg = rawW == null
                   ? null
                   : (unitSystem == UnitSystem.imperial
-                      ? UnitConverter.lbToKg(rawW)
-                      : rawW);
-              final nextReps =
-                  (int.tryParse(rCtrl.text.trim()) ?? target.reps).clamp(0, 999);
+                        ? UnitConverter.lbToKg(rawW)
+                        : rawW);
+              final nextReps = (int.tryParse(rCtrl.text.trim()) ?? target.reps)
+                  .clamp(0, 999);
               Navigator.pop(
                 dlgCtx,
                 target.copyWith(
@@ -141,7 +142,8 @@ class _SessionSummaryDetailScreenState
 
     if (updated == null) return;
     final nextLogs = _session.setLogs.map((s) {
-      if (s.exerciseId == updated.exerciseId && s.setIndex == updated.setIndex) {
+      if (s.exerciseId == updated.exerciseId &&
+          s.setIndex == updated.setIndex) {
         return updated;
       }
       return s;
@@ -163,16 +165,15 @@ class _SessionSummaryDetailScreenState
           ),
           TextButton(
             onPressed: () => Navigator.pop(dlgCtx, true),
-            child: Text(
-              'Delete',
-              style: TextStyle(color: dlgCtx.colors.error),
-            ),
+            child: Text('Delete', style: TextStyle(color: dlgCtx.colors.error)),
           ),
         ],
       ),
     );
     if (confirm != true) return;
-    await ref.read(workoutSessionsProvider.notifier).discardSession(_session.id);
+    await ref
+        .read(workoutSessionsProvider.notifier)
+        .discardSession(_session.id);
     if (mounted) Navigator.pop(context);
   }
 
@@ -222,11 +223,28 @@ class _SessionSummaryDetailScreenState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _SummaryStat('Duration',
-                          _formatDurationSeconds(summary.durationSeconds)),
-                      _SummaryStat('Active / Rest',
-                          '${_formatDurationSeconds(summary.activeSeconds)} / ${_formatDurationSeconds(summary.restSeconds)}'),
+                      _SummaryStat(
+                        'Duration',
+                        _formatDurationSeconds(summary.durationSeconds),
+                      ),
+                      _SummaryStat(
+                        'Active / Rest',
+                        '${_formatDurationSeconds(summary.activeSeconds)} / ${_formatDurationSeconds(summary.restSeconds)}',
+                      ),
+                      _SummaryStat(
+                        'Calories',
+                        '~${numFmt.format(_session.estimatedCalories)} kcal',
+                        highlight: fit.calories,
+                      ),
                     ],
+                  ),
+                  const SizedBox(height: Gap.xs),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Calories are an estimate (above resting), from your body details, sets, reps and time.',
+                      style: text.labelSmall,
+                    ),
                   ),
                   const Divider(height: Gap.lg),
                   Row(
@@ -235,9 +253,32 @@ class _SessionSummaryDetailScreenState
                       _SummaryStat('Exercises', '${summary.exerciseCount}'),
                       _SummaryStat('Sets', '${summary.completedSets}'),
                       _SummaryStat('Total reps', '${summary.totalReps}'),
-                      _SummaryStat('Volume', volText, highlight: fit.accentText),
+                      _SummaryStat(
+                        'Volume',
+                        volText,
+                        highlight: fit.accentText,
+                      ),
                     ],
                   ),
+                  if (_session.avgHeartRateBpm != null) ...[
+                    const Divider(height: Gap.lg),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        _SummaryStat(
+                          'Avg heart rate',
+                          '${_session.avgHeartRateBpm} bpm',
+                          highlight: context.colors.error,
+                        ),
+                        if (_session.maxHeartRateBpm != null)
+                          _SummaryStat(
+                            'Peak heart rate',
+                            '${_session.maxHeartRateBpm} bpm',
+                            highlight: context.colors.error,
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -254,7 +295,11 @@ class _SessionSummaryDetailScreenState
                     ? '${pr.weightKg.round()} kg vol'
                     : '${UnitConverter.formatWeight(pr.weightKg, units)} × ${pr.reps}';
                 return Chip(
-                  avatar: Icon(LucideIcons.trophy, size: 16, color: fit.accentText),
+                  avatar: Icon(
+                    LucideIcons.trophy,
+                    size: 16,
+                    color: fit.accentText,
+                  ),
                   label: Text('${pr.label}: ${pr.exerciseName} $badgeValue'),
                 );
               }).toList(),
@@ -276,8 +321,10 @@ class _SessionSummaryDetailScreenState
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: Text(table.exerciseName,
-                                style: text.titleMedium),
+                            child: Text(
+                              table.exerciseName,
+                              style: text.titleMedium,
+                            ),
                           ),
                           Text(
                             '${table.totalReps} reps · ${table.volumeKg.round()} kg',
@@ -287,9 +334,13 @@ class _SessionSummaryDetailScreenState
                       ),
                       const Divider(height: Gap.md),
                       ...table.sets.map((s) {
-                        final wStr = s.weightKg == null || s.effectiveWeightKg == 0
+                        final wStr =
+                            s.weightKg == null || s.effectiveWeightKg == 0
                             ? 'Bodyweight'
-                            : UnitConverter.formatWeight(s.effectiveWeightKg, units);
+                            : UnitConverter.formatWeight(
+                                s.effectiveWeightKg,
+                                units,
+                              );
                         final repUnit = s.isTimed ? 's' : 'reps';
                         return ListTile(
                           dense: true,
@@ -299,8 +350,9 @@ class _SessionSummaryDetailScreenState
                                 ? LucideIcons.circleCheck
                                 : LucideIcons.circle,
                             size: 18,
-                            color:
-                                s.completed ? fit.steps : colors.onSurfaceVariant,
+                            color: s.completed
+                                ? fit.steps
+                                : colors.onSurfaceVariant,
                           ),
                           title: Text(
                             'Set ${s.setIndex + 1} (${s.setType.label}): $wStr × ${s.reps} $repUnit',
@@ -320,7 +372,10 @@ class _SessionSummaryDetailScreenState
                               ? IconButton(
                                   tooltip: 'Edit set',
                                   onPressed: () => _editSet(s),
-                                  icon: const Icon(LucideIcons.pencil, size: 16),
+                                  icon: const Icon(
+                                    LucideIcons.pencil,
+                                    size: 16,
+                                  ),
                                 )
                               : null,
                         );

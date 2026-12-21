@@ -269,10 +269,16 @@ void main() {
       expect(summary.restSeconds, 600);
       expect(summary.activeSeconds, 2100);
       expect(summary.completedSets, 3);
-      expect(summary.totalReps, 16); // plank is timed so excluded from rep count
+      expect(
+        summary.totalReps,
+        16,
+      ); // plank is timed so excluded from rep count
       expect(summary.totalVolumeKg, closeTo(960, 0.01));
       expect(summary.exerciseTables.length, 2);
-      expect(summary.prs.any((p) => p.label == 'New best' && p.weightKg == 60), isTrue);
+      expect(
+        summary.prs.any((p) => p.label == 'New best' && p.weightKg == 60),
+        isTrue,
+      );
     });
 
     test('progressive overload hints suggest +2.5 kg when top reps hit or +1 rep otherwise', () {
@@ -285,9 +291,19 @@ void main() {
 
       final allTop = [
         const WorkoutSetLog(
-            exerciseId: 'bench', setIndex: 0, reps: 10, weightKg: 60, completed: true),
+          exerciseId: 'bench',
+          setIndex: 0,
+          reps: 10,
+          weightKg: 60,
+          completed: true,
+        ),
         const WorkoutSetLog(
-            exerciseId: 'bench', setIndex: 1, reps: 10, weightKg: 60, completed: true),
+          exerciseId: 'bench',
+          setIndex: 1,
+          reps: 10,
+          weightKg: 60,
+          completed: true,
+        ),
       ];
       expect(
         WorkoutAnalytics.suggestProgressiveOverload(
@@ -307,9 +323,19 @@ void main() {
 
       final missedOne = [
         const WorkoutSetLog(
-            exerciseId: 'bench', setIndex: 0, reps: 10, weightKg: 60, completed: true),
+          exerciseId: 'bench',
+          setIndex: 0,
+          reps: 10,
+          weightKg: 60,
+          completed: true,
+        ),
         const WorkoutSetLog(
-            exerciseId: 'bench', setIndex: 1, reps: 8, weightKg: 60, completed: true),
+          exerciseId: 'bench',
+          setIndex: 1,
+          reps: 8,
+          weightKg: 60,
+          completed: true,
+        ),
       ];
       expect(
         WorkoutAnalytics.suggestProgressiveOverload(
@@ -332,8 +358,10 @@ void main() {
       };
       final migrated = WorkoutRoutine.fromMap(legacyMap);
       expect(migrated.effectivePlannedExercises.length, 2);
-      expect(migrated.effectivePlannedExercises.first.exerciseId,
-          'barbell_bench_press_medium_grip');
+      expect(
+        migrated.effectivePlannedExercises.first.exerciseId,
+        'barbell_bench_press_medium_grip',
+      );
       expect(migrated.effectivePlannedExercises.first.targetSets, 3);
       expect(migrated.effectivePlannedExercises.first.targetRepsMin, 8);
       expect(migrated.effectivePlannedExercises.first.targetRepsMax, 12);
@@ -425,17 +453,17 @@ void main() {
 
     test('fuzzy typo matching respects distance bounds and ranks exact > prefix > contains > fuzzy', () {
       // Exact alias vs fuzzy typo ("barota" vs "parotta")
-      final typoShort = searchFoods(foods: catalogFoods, query: 'kadla'); // dist 1 from kadala (5 chars)
-      expect(
-        typoShort.any((r) => r.food.id == 'kerala_kadala_curry'),
-        isTrue,
-      );
+      final typoShort = searchFoods(
+        foods: catalogFoods,
+        query: 'kadla',
+      ); // dist 1 from kadala (5 chars)
+      expect(typoShort.any((r) => r.food.id == 'kerala_kadala_curry'), isTrue);
 
-      final typoLong = searchFoods(foods: catalogFoods, query: 'avialam'); // dist 2 from aviyal (7 chars)
-      expect(
-        typoLong.any((r) => r.food.id == 'kerala_avial'),
-        isTrue,
-      );
+      final typoLong = searchFoods(
+        foods: catalogFoods,
+        query: 'avialam',
+      ); // dist 2 from aviyal (7 chars)
+      expect(typoLong.any((r) => r.food.id == 'kerala_avial'), isTrue);
 
       // Verify ranking order on custom dataset: Exact > Prefix > Contains > Fuzzy
       const fExact = FoodItem(

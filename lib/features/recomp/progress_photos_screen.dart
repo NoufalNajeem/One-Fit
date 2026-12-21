@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -11,6 +10,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/recomp_calculator.dart';
 import '../../core/utils/unit_converter.dart';
+import '../../core/utils/haptics.dart';
 
 /// Shows the add-photo flow: pick an angle, then camera or gallery.
 Future<void> showAddPhotoSheet(BuildContext context, {PhotoAngle? initial}) {
@@ -46,7 +46,7 @@ class _AddPhotoSheetState extends ConsumerState<_AddPhotoSheet> {
     final messenger = ScaffoldMessenger.of(context);
     switch (result) {
       case AddPhotoResult.added:
-        HapticFeedback.lightImpact();
+        Haptics.light();
         Navigator.of(context).pop();
         messenger
           ..clearSnackBars()
@@ -174,7 +174,11 @@ class _ProgressPhotosScreenState extends ConsumerState<ProgressPhotosScreen> {
     final text = context.text;
     final colors = context.colors;
     final all = ref.watch(progressPhotosProvider);
-    final photos = all.where((p) => p.angle == _angle).toList().reversed.toList();
+    final photos = all
+        .where((p) => p.angle == _angle)
+        .toList()
+        .reversed
+        .toList();
     final storeReady = ref.watch(photoStoreReadyProvider);
 
     return Scaffold(
@@ -226,11 +230,16 @@ class _ProgressPhotosScreenState extends ConsumerState<ProgressPhotosScreen> {
                 padding: const EdgeInsets.symmetric(vertical: Gap.xxl),
                 child: Column(
                   children: [
-                    Icon(LucideIcons.sparkles,
-                        size: 40, color: colors.onSurfaceVariant),
+                    Icon(
+                      LucideIcons.sparkles,
+                      size: 40,
+                      color: colors.onSurfaceVariant,
+                    ),
                     const SizedBox(height: Gap.sm),
-                    Text('No ${_angle.label.toLowerCase()} photos yet',
-                        style: text.titleMedium),
+                    Text(
+                      'No ${_angle.label.toLowerCase()} photos yet',
+                      style: text.titleMedium,
+                    ),
                     const SizedBox(height: Gap.xxs),
                     Text(
                       'Take one now. Add another every 2 to 4 weeks to see changes the scale misses.',
@@ -248,7 +257,8 @@ class _ProgressPhotosScreenState extends ConsumerState<ProgressPhotosScreen> {
                     child: CircularProgressIndicator(),
                   ),
                 ),
-                error: (_, _) => const Text('Photos are unavailable right now.'),
+                error: (_, _) =>
+                    const Text('Photos are unavailable right now.'),
                 data: (store) => GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -410,8 +420,10 @@ class _PhotoViewerDialog extends ConsumerWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text('${photo.angle.label}, $date',
-                      style: text.titleMedium),
+                  child: Text(
+                    '${photo.angle.label}, $date',
+                    style: text.titleMedium,
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Delete photo',
@@ -422,7 +434,8 @@ class _PhotoViewerDialog extends ConsumerWidget {
                       builder: (ctx) => AlertDialog(
                         title: const Text('Delete this photo?'),
                         content: const Text(
-                            'It is removed from this phone and cannot be recovered.'),
+                          'It is removed from this phone and cannot be recovered.',
+                        ),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.pop(ctx, false),
@@ -489,8 +502,10 @@ class PhotoCompareScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: text.titleMedium),
-            Text(DateFormat.yMMMd().format(photo.recordedAt),
-                style: text.bodyMedium),
+            Text(
+              DateFormat.yMMMd().format(photo.recordedAt),
+              style: text.bodyMedium,
+            ),
             const SizedBox(height: Gap.xs),
             AspectRatio(
               aspectRatio: 0.72,
@@ -502,8 +517,10 @@ class PhotoCompareScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: Gap.xs),
-            Text(stats.isEmpty ? 'No measurements near this date' : stats,
-                style: text.labelLarge),
+            Text(
+              stats.isEmpty ? 'No measurements near this date' : stats,
+              style: text.labelLarge,
+            ),
           ],
         ),
       );

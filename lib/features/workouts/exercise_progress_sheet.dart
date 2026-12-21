@@ -153,23 +153,24 @@ class _ExerciseDetailProgressSheetState
                   Text('Instructions', style: text.titleMedium),
                   const SizedBox(height: Gap.xs),
                   ...ex.instructions.asMap().entries.map(
-                        (entry) => Padding(
-                          padding: const EdgeInsets.only(bottom: Gap.xs),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${entry.key + 1}. ',
-                                style: text.labelLarge
-                                    ?.copyWith(color: fit.accentText),
-                              ),
-                              Expanded(
-                                child: Text(entry.value, style: text.bodyMedium),
-                              ),
-                            ],
+                    (entry) => Padding(
+                      padding: const EdgeInsets.only(bottom: Gap.xs),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${entry.key + 1}. ',
+                            style: text.labelLarge?.copyWith(
+                              color: fit.accentText,
+                            ),
                           ),
-                        ),
+                          Expanded(
+                            child: Text(entry.value, style: text.bodyMedium),
+                          ),
+                        ],
                       ),
+                    ),
+                  ),
                 ],
               ),
               _buildProgressTab(context, report, units),
@@ -203,16 +204,19 @@ class _ExerciseDetailProgressSheetState
     }
 
     double valFor(ExerciseHistoryPoint p) => switch (_metric) {
-          _ExChartMetric.weight => units == UnitSystem.imperial
-              ? UnitConverter.kgToLb(p.bestWeightKg)
-              : p.bestWeightKg,
-          _ExChartMetric.e1rm => units == UnitSystem.imperial
-              ? UnitConverter.kgToLb(p.bestE1rmKg)
-              : p.bestE1rmKg,
-          _ExChartMetric.volume => units == UnitSystem.imperial
-              ? UnitConverter.kgToLb(p.volumeKg)
-              : p.volumeKg,
-        };
+      _ExChartMetric.weight =>
+        units == UnitSystem.imperial
+            ? UnitConverter.kgToLb(p.bestWeightKg)
+            : p.bestWeightKg,
+      _ExChartMetric.e1rm =>
+        units == UnitSystem.imperial
+            ? UnitConverter.kgToLb(p.bestE1rmKg)
+            : p.bestE1rmKg,
+      _ExChartMetric.volume =>
+        units == UnitSystem.imperial
+            ? UnitConverter.kgToLb(p.volumeKg)
+            : p.volumeKg,
+    };
 
     final spots = [
       for (var i = 0; i < report.points.length; i++)
@@ -239,7 +243,9 @@ class _ExerciseDetailProgressSheetState
                       'Heaviest weight',
                       report.heaviestWeightKg > 0
                           ? UnitConverter.formatWeight(
-                              report.heaviestWeightKg, units)
+                              report.heaviestWeightKg,
+                              units,
+                            )
                           : 'Bodyweight',
                     ),
                     _PrCell(
@@ -267,7 +273,10 @@ class _ExerciseDetailProgressSheetState
         const SizedBox(height: Gap.md),
         SegmentedButton<_ExChartMetric>(
           segments: const [
-            ButtonSegment(value: _ExChartMetric.weight, label: Text('Best weight')),
+            ButtonSegment(
+              value: _ExChartMetric.weight,
+              label: Text('Best weight'),
+            ),
             ButtonSegment(value: _ExChartMetric.e1rm, label: Text('Est. 1RM')),
             ButtonSegment(value: _ExChartMetric.volume, label: Text('Volume')),
           ],
@@ -300,14 +309,20 @@ class _ExerciseDetailProgressSheetState
                         borderData: FlBorderData(show: false),
                         titlesData: const FlTitlesData(
                           topTitles: AxisTitles(
-                              sideTitles: SideTitles(showTitles: false)),
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
                           rightTitles: AxisTitles(
-                              sideTitles: SideTitles(showTitles: false)),
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
                           leftTitles: AxisTitles(
-                            sideTitles: SideTitles(showTitles: true, reservedSize: 40),
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: 40,
+                            ),
                           ),
                           bottomTitles: AxisTitles(
-                              sideTitles: SideTitles(showTitles: false)),
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
                         ),
                         lineBarsData: [
                           LineChartBarData(
@@ -333,12 +348,17 @@ class _ExerciseDetailProgressSheetState
           (p) => Card(
             child: ListTile(
               dense: true,
-              title: Text(DateFormat.yMMMd().format(p.date), style: text.titleMedium),
+              title: Text(
+                DateFormat.yMMMd().format(p.date),
+                style: text.titleMedium,
+              ),
               subtitle: Text(
                 p.completedSets
-                    .map((s) => s.effectiveWeightKg > 0
-                        ? '${UnitConverter.formatWeight(s.effectiveWeightKg, units)}×${s.reps}'
-                        : '${s.reps} reps')
+                    .map(
+                      (s) => s.effectiveWeightKg > 0
+                          ? '${UnitConverter.formatWeight(s.effectiveWeightKg, units)}×${s.reps}'
+                          : '${s.reps} reps',
+                    )
                     .join(' · '),
                 style: text.bodyMedium,
               ),

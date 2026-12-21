@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -75,24 +76,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   UserProfile get _draftProfile => UserProfile(
-        name: _nameController.text.trim().isEmpty
-            ? 'Athlete'
-            : _nameController.text.trim(),
-        birthYear: _birthYear,
-        sex: _sex,
-        heightCm: _heightCm,
-        weightKg: _weightKg,
-        activityLevel: _activityLevel,
-        goalType: _goalType,
-        goalPace: _goalPace,
-        goalWeightKg: _effectiveGoalWeight,
-        unitSystem: _units,
-        cuisinePreference: _cuisinePreference,
-        healthSyncEnabled: _healthGranted,
-        waterRemindersEnabled: true,
-        idleAlertsEnabled: true,
-        onboardingComplete: true,
-      );
+    name: _nameController.text.trim().isEmpty
+        ? 'Athlete'
+        : _nameController.text.trim(),
+    birthYear: _birthYear,
+    sex: _sex,
+    heightCm: _heightCm,
+    weightKg: _weightKg,
+    activityLevel: _activityLevel,
+    goalType: _goalType,
+    goalPace: _goalPace,
+    goalWeightKg: _effectiveGoalWeight,
+    unitSystem: _units,
+    cuisinePreference: _cuisinePreference,
+    healthSyncEnabled: _healthGranted,
+    waterRemindersEnabled: true,
+    idleAlertsEnabled: true,
+    onboardingComplete: true,
+  );
 
   void _goToStep(int target) {
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -135,83 +136,90 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints:
-                const BoxConstraints(maxWidth: AppBreakpoints.maxContentWidth),
+            constraints: const BoxConstraints(
+              maxWidth: AppBreakpoints.maxContentWidth,
+            ),
             child: Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Gap.lg,
-                    Gap.md,
-                    Gap.lg,
-                    Gap.xs,
-                  ),
-                  child: Row(
-                    children: [
-                      if (_step > 0)
-                        IconButton(
-                          tooltip: 'Previous step',
-                          onPressed: _back,
-                          icon: const Icon(LucideIcons.arrowLeft),
-                        )
-                      else
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: colors.primary.withValues(alpha: 0.14),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            LucideIcons.flame,
-                            color: fit.accentText,
-                            size: 22,
-                          ),
-                        ),
-                      const SizedBox(width: Gap.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Fit One', style: text.titleMedium),
-                            Text(
-                              'Step ${_step + 1} of $_totalSteps',
-                              style: text.labelSmall,
+                // The welcome page is full screen; setup steps get the header.
+                if (_step > 0) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Gap.lg,
+                      Gap.md,
+                      Gap.lg,
+                      Gap.xs,
+                    ),
+                    child: Row(
+                      children: [
+                        if (_step > 0)
+                          IconButton(
+                            tooltip: 'Previous step',
+                            onPressed: _back,
+                            icon: const Icon(LucideIcons.arrowLeft),
+                          )
+                        else
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: colors.primary.withValues(alpha: 0.14),
+                              shape: BoxShape.circle,
                             ),
-                          ],
-                        ),
-                      ),
-                      if (_step >= 2)
-                        TextButton(
-                          onPressed: _complete,
-                          child: const Text('Skip'),
-                        ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: Insets.screen,
-                  child: Row(
-                    children: List.generate(_totalSteps, (i) {
-                      final active = i <= _step;
-                      return Expanded(
-                        child: Container(
-                          height: 4,
-                          margin: EdgeInsets.only(
-                            right: i == _totalSteps - 1 ? 0 : Gap.xxs,
+                            child: Icon(
+                              LucideIcons.flame,
+                              color: fit.accentText,
+                              size: 22,
+                            ),
                           ),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? colors.primary
-                                : colors.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(Gap.xxs),
+                        const SizedBox(width: Gap.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Fit One', style: text.titleMedium),
+                              Text(
+                                'Step $_step of ${_totalSteps - 1}',
+                                style: text.labelSmall,
+                              ),
+                            ],
                           ),
                         ),
-                      );
-                    }),
+                        if (_step >= 2)
+                          TextButton(
+                            onPressed: _complete,
+                            child: const Text('Skip'),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
+                  Padding(
+                    padding: Insets.screen,
+                    child: Row(
+                      children: List.generate(_totalSteps - 1, (i) {
+                        final active = i < _step;
+                        return Expanded(
+                          child: Container(
+                            height: 4,
+                            margin: EdgeInsets.only(
+                              right: i == _totalSteps - 2 ? 0 : Gap.xxs,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? colors.primary
+                                  : colors.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(Gap.xxs),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                ],
                 Expanded(
+                  // Keyed so the pages keep their place when the header
+                  // above appears after the welcome page.
+                  key: const ValueKey('onboarding-pages'),
                   child: PageView(
                     controller: _pageController,
                     onPageChanged: (idx) => setState(() => _step = idx),
@@ -236,7 +244,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: SizedBox(
                       width: double.infinity,
                       child: FilledButton(
-                        onPressed: (_step == 2 && !_goalCheck.isValid) ? null : _next,
+                        onPressed: (_step == 2 && !_goalCheck.isValid)
+                            ? null
+                            : _next,
                         child: Text(
                           _step == _totalSteps - 1 ? 'Start' : 'Next',
                         ),
@@ -251,48 +261,174 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
+  /// First thing a new user sees: the brand, what the app does, one button.
   Widget _buildWelcomeStep(BuildContext context) {
     final colors = context.colors;
     final fit = context.fit;
     final text = context.text;
+    final still = MediaQuery.disableAnimationsOf(context);
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(Gap.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.14),
-              shape: BoxShape.circle,
+    Widget feature(IconData icon, Color color, String title, String body) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: Gap.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: Radii.inputBorder,
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(width: Gap.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: text.titleMedium),
+                    Text(
+                      body,
+                      style: text.bodyMedium?.copyWith(color: colors.onSurface),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: Gap.xl),
+        Semantics(
+          image: true,
+          label: 'Fit One logo',
+          child: ClipRRect(
+            borderRadius: Radii.heroBorder,
+            child: Image.asset(
+              'assets/icon/icon.png',
+              width: 96,
+              height: 96,
+              cacheWidth: 288,
+              errorBuilder: (_, _, _) => Container(
+                width: 96,
+                height: 96,
+                color: colors.primary,
+                child: Icon(
+                  LucideIcons.flame,
+                  color: colors.onPrimary,
+                  size: 48,
+                ),
+              ),
             ),
-            child: Icon(
-              LucideIcons.activity,
-              color: fit.accentText,
-              size: 34,
+          ),
+        ),
+        const SizedBox(height: Gap.lg),
+        Text(
+          'Fit One',
+          style: text.displaySmall?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: Gap.xxs),
+        Text(
+          'Track steps, food and water in one place.',
+          style: text.headlineSmall,
+        ),
+        const SizedBox(height: Gap.xs),
+        Text(
+          'Made for Kerala: puttu to parotta, Manglish search, your watch and '
+          'your gym, all in one app.',
+          style: text.bodyLarge?.copyWith(color: colors.onSurface),
+        ),
+        const SizedBox(height: Gap.xl),
+        feature(
+          LucideIcons.utensils,
+          fit.calories,
+          'Eat well',
+          'Kerala foods, calories and protein, and a diet that fits you.',
+        ),
+        feature(
+          LucideIcons.footprints,
+          fit.steps,
+          'Move more',
+          'Steps, water and move reminders, with your watch\'s data.',
+        ),
+        feature(
+          LucideIcons.dumbbell,
+          fit.accentText,
+          'Get stronger',
+          'Plan your week, log sets and see your progress.',
+        ),
+      ],
+    );
+
+    return SafeArea(
+      child: Container(
+        decoration: BoxDecoration(gradient: fit.heroGradient),
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.lg),
+                child: still
+                    ? content
+                    : content
+                          .animate()
+                          .fadeIn(
+                            duration: Motion.medium,
+                            curve: Motion.emphasizedDecelerate,
+                          )
+                          .slideY(
+                            begin: 0.04,
+                            end: 0,
+                            duration: Motion.medium,
+                            curve: Motion.emphasizedDecelerate,
+                          ),
+              ),
             ),
-          ),
-          const SizedBox(height: Gap.xl),
-          Text(
-            'Track steps, food and water in one place.',
-            style: text.headlineMedium,
-          ),
-          const SizedBox(height: Gap.sm),
-          Text(
-            'Set up your daily targets in under a minute. Everything stays private on your device.',
-            style: text.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: Gap.xxl),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _next,
-              child: const Text('Get started'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Gap.lg,
+                Gap.sm,
+                Gap.lg,
+                Gap.md,
+              ),
+              child: Column(
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _next,
+                      child: const Text('Get started'),
+                    ),
+                  ),
+                  const SizedBox(height: Gap.xs),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        LucideIcons.lock,
+                        size: 14,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: Gap.xxs),
+                      Flexible(
+                        child: Text(
+                          'Your data stays on this phone. Setup takes a minute.',
+                          style: text.labelSmall,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -315,7 +451,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               segments: const [
                 ButtonSegment(value: UnitSystem.metric, label: Text('Metric')),
                 ButtonSegment(
-                    value: UnitSystem.imperial, label: Text('Imperial')),
+                  value: UnitSystem.imperial,
+                  label: Text('Imperial'),
+                ),
               ],
               selected: {_units},
               onSelectionChanged: (s) => setState(() => _units = s.first),
@@ -444,6 +582,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 borderRadius: Radii.cardBorder,
                 onTap: () => setState(() {
                   _goalType = goal;
+                  _goalPace = GoalPace.fitFor(goal, _goalPace);
                   _goalWeightKg = GoalWeight.suggest(
                     goal: goal,
                     weightKg: _weightKg,
@@ -455,9 +594,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   child: Row(
                     children: [
                       Icon(
-                        selected
-                            ? LucideIcons.circleCheck
-                            : LucideIcons.circle,
+                        selected ? LucideIcons.circleCheck : LucideIcons.circle,
                         color: selected
                             ? colors.primary
                             : colors.onSurfaceVariant,
@@ -486,9 +623,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           Wrap(
             spacing: Gap.xs,
             runSpacing: Gap.xs,
-            children: GoalPace.values.map((pace) {
+            children: GoalPace.optionsFor(_goalType).map((pace) {
               return ChoiceChip(
-                label: Text(pace.label),
+                label: Text(pace.labelFor(_goalType)),
                 selected: _goalPace == pace,
                 onSelected: (_) => setState(() => _goalPace = pace),
               );
@@ -546,11 +683,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   double? get _effectiveGoalWeight => _goalType == GoalType.maintain
       ? null
       : (_goalWeightKg ??
-          GoalWeight.suggest(
-            goal: _goalType,
-            weightKg: _weightKg,
-            heightCm: _heightCm,
-          ));
+            GoalWeight.suggest(
+              goal: _goalType,
+              weightKg: _weightKg,
+              heightCm: _heightCm,
+            ));
 
   GoalWeightCheck get _goalCheck {
     final goal = _effectiveGoalWeight;
@@ -569,7 +706,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final text = context.text;
     final fit = context.fit;
     final colors = context.colors;
-    final goalKg = _goalWeightKg ??
+    final goalKg =
+        _goalWeightKg ??
         GoalWeight.suggest(
           goal: _goalType,
           weightKg: _weightKg,
@@ -585,7 +723,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
     final lose = _goalType == GoalType.lose;
     final min = lose
-        ? math.max(HealthCalculators.minWeightKg, GoalWeight.minHealthyKg(_heightCm) - 5)
+        ? math.max(
+            HealthCalculators.minWeightKg,
+            GoalWeight.minHealthyKg(_heightCm) - 5,
+          )
         : math.min(_weightKg + 0.5, HealthCalculators.maxWeightKg);
     final max = lose
         ? math.max(min + 0.5, _weightKg - 0.5)
@@ -611,13 +752,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               parseInput: (t) {
                 final n = double.tryParse(t.trim().replaceAll(',', '.'));
                 if (n == null) return null;
-                return _units == UnitSystem.metric ? n : UnitConverter.lbToKg(n);
+                return _units == UnitSystem.metric
+                    ? n
+                    : UnitConverter.lbToKg(n);
               },
               onChanged: (v) => setState(() => _goalWeightKg = v),
             ),
             if (check.error != null)
-              Text(check.error!,
-                  style: text.bodyMedium?.copyWith(color: colors.error))
+              Text(
+                check.error!,
+                style: text.bodyMedium?.copyWith(color: colors.error),
+              )
             else ...[
               if (weeks != null)
                 Text(
@@ -628,8 +773,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               if (check.warning != null)
                 Padding(
                   padding: const EdgeInsets.only(top: Gap.xxs),
-                  child: Text(check.warning!,
-                      style: text.bodyMedium?.copyWith(color: fit.warning)),
+                  child: Text(
+                    check.warning!,
+                    style: text.bodyMedium?.copyWith(color: fit.warning),
+                  ),
                 ),
             ],
             const SizedBox(height: Gap.xxs),
@@ -670,9 +817,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   child: Row(
                     children: [
                       Icon(
-                        selected
-                            ? LucideIcons.circleCheck
-                            : LucideIcons.circle,
+                        selected ? LucideIcons.circleCheck : LucideIcons.circle,
                         color: selected
                             ? colors.primary
                             : colors.onSurfaceVariant,
@@ -750,8 +895,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           icon: LucideIcons.bell,
           color: fit.accentText,
           title: 'Notifications',
-          description:
-              'Sends hydration nudges during waking hours and rest timer alerts.',
+          description: 'Sends hydration nudges during waking hours and rest timer alerts.',
           granted: _notificationsGranted,
           onAllow: () async {
             final ok = await NotificationService.instance.requestPermissions();
@@ -813,7 +957,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             color: fit.accentText,
             title: 'Goal weight',
             value: UnitConverter.formatWeight(_effectiveGoalWeight!, _units),
-            subtitle: 'From ${UnitConverter.formatWeight(_weightKg, _units)} now',
+            subtitle:
+                'From ${UnitConverter.formatWeight(_weightKg, _units)} now',
             onEdit: () => _goToStep(2),
           ),
         ],
@@ -905,10 +1050,7 @@ class _PermissionRationaleCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(
-                  onPressed: onNotNow,
-                  child: const Text('Not now'),
-                ),
+                TextButton(onPressed: onNotNow, child: const Text('Not now')),
                 const SizedBox(width: Gap.xs),
                 FilledButton.tonal(
                   onPressed: onAllow,

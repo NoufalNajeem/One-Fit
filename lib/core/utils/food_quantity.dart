@@ -19,8 +19,22 @@ class FoodUnit {
 
 abstract final class FoodQuantity {
   static const _measures = {
-    'cup', 'cups', 'bowl', 'bowls', 'ladle', 'ladles', 'glass', 'glasses',
-    'plate', 'plates', 'handful', 'handfuls', 'tbsp', 'tsp', 'jar', 'can',
+    'cup',
+    'cups',
+    'bowl',
+    'bowls',
+    'ladle',
+    'ladles',
+    'glass',
+    'glasses',
+    'plate',
+    'plates',
+    'handful',
+    'handfuls',
+    'tbsp',
+    'tsp',
+    'jar',
+    'can',
   };
   static const _notUnits = {'g', 'kg', 'ml', 'l', 'oz'};
 

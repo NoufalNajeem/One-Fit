@@ -28,13 +28,18 @@ Future<void> _pumpApp(
 }
 
 Future<void> _skipOnboarding(WidgetTester tester) async {
-  expect(find.text('Track steps, food and water in one place.'), findsOneWidget);
+  expect(
+    find.text('Track steps, food and water in one place.'),
+    findsOneWidget,
+  );
   await tester.tap(find.text('Get started'));
   await tester.pump(Motion.medium);
   await tester.tap(find.text('Next'));
   await tester.pump(Motion.medium);
   await tester.tap(find.text('Skip'));
-  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 50)),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -78,17 +83,41 @@ void main() {
 
     // Today screen shows real 0s and an honest contextual empty state (lunch prompt 12-15h or no workout scheduled)
     expect(find.text('0'), findsWidgets);
-    final hasWorkoutEmpty =
-        find.text('No workout scheduled').evaluate().isNotEmpty;
-    final hasMealEmpty =
-        find.text('No meals logged yet today').evaluate().isNotEmpty;
+    // The contextual card sits below the calories card; scroll to it.
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, -800),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    final hasWorkoutEmpty = find
+        .text('No workout scheduled')
+        .evaluate()
+        .isNotEmpty;
+    final hasMealEmpty = find
+        .text('No meals logged yet today')
+        .evaluate()
+        .isNotEmpty;
     expect(hasWorkoutEmpty || hasMealEmpty, isTrue);
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 1200),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.scrollUntilVisible(
+      find.byTooltip('Quick add 250 ml water'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byTooltip('Quick add 250 ml water'));
+    await tester.pump(const Duration(milliseconds: 300));
 
     // Log 250 ml water via quick-add button
     await tester.tap(find.byTooltip('Quick add 250 ml water'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('250'), findsOneWidget);
+    expect(find.text('250', skipOffstage: false), findsOneWidget);
     expect(find.text('Water logged (250 ml)'), findsOneWidget);
 
     // Switch to Nutrition tab -> verify empty log + Kerala-first popular & 270+ bundled foods
@@ -107,7 +136,9 @@ void main() {
 
     await tester.tap(find.text('Food search'));
     await tester.pumpAndSettle();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('Puttu'), findsWidgets);
 
@@ -118,17 +149,21 @@ void main() {
     // Switch to Workouts tab -> verify bundled free-exercise-db exercises
     await tester.tap(find.text('Workouts'));
     await tester.pumpAndSettle();
-    expect(find.text('Start workout'), findsOneWidget);
+    expect(find.byTooltip('Start workout'), findsOneWidget);
     await tester.tap(find.text('Exercises'));
     await tester.pumpAndSettle();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Barbell Bench Press - Medium Grip'), findsOneWidget);
 
     // Switch to Profile tab -> verify disclaimer & export button
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
-    // Profile holds two tabs (Settings, Progress); scroll the Settings list.
+    // Profile tabs are Progress, Recomp, Settings (last): open Settings.
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
     final settingsList = find
         .byWidgetPredicate(
           (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
@@ -141,37 +176,44 @@ void main() {
     );
     expect(find.text('Export data (JSON)'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.textContaining('Fit One gives general wellness guidance, not medical advice.'),
+      find.textContaining(
+        'Fit One gives general wellness guidance, not medical advice.',
+      ),
       200,
       scrollable: settingsList,
     );
     expect(
-      find.textContaining('Fit One gives general wellness guidance, not medical advice.'),
+      find.textContaining(
+        'Fit One gives general wellness guidance, not medical advice.',
+      ),
       findsOneWidget,
     );
   });
 
-  testWidgets('Wide viewport (>600dp) uses NavigationRail and 320dp 2.0x text has no overflow',
-      (tester) async {
-    await FitStorage.resetForTests();
-    tester.view.physicalSize = const Size(840, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'Wide viewport (>600dp) uses NavigationRail and 320dp 2.0x text has no overflow',
+    (tester) async {
+      await FitStorage.resetForTests();
+      tester.view.physicalSize = const Size(840, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await _pumpApp(tester, disableAnimations: true);
-    await _skipOnboarding(tester);
+      await _pumpApp(tester, disableAnimations: true);
+      await _skipOnboarding(tester);
 
-    expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
 
-    tester.view.physicalSize = const Size(320, 640);
-    await _pumpApp(tester, disableAnimations: true, textScale: 2.0);
-    expect(tester.takeException(), isNull);
-  });
+      tester.view.physicalSize = const Size(320, 640);
+      await _pumpApp(tester, disableAnimations: true, textScale: 2.0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('All primary screens meet accessibility guidelines',
-      (tester) async {
+  testWidgets('All primary screens meet accessibility guidelines', (
+    tester,
+  ) async {
     await FitStorage.resetForTests();
     final handle = tester.ensureSemantics();
     await _pumpApp(tester, disableAnimations: true);
@@ -207,7 +249,9 @@ void main() {
         await tester.tap(find.text(inner).first);
         await tester.pumpAndSettle();
       }
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
       await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

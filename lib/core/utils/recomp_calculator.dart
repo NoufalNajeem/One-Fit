@@ -115,17 +115,17 @@ class RecompCalculator {
   static const double waistCutoffUnspecifiedCm = 85;
 
   static double waistCutoffCm(BiologicalSex sex) => switch (sex) {
-        BiologicalSex.male => waistCutoffMaleCm,
-        BiologicalSex.female => waistCutoffFemaleCm,
-        BiologicalSex.preferNotToSay => waistCutoffUnspecifiedCm,
-      };
+    BiologicalSex.male => waistCutoffMaleCm,
+    BiologicalSex.female => waistCutoffFemaleCm,
+    BiologicalSex.preferNotToSay => waistCutoffUnspecifiedCm,
+  };
 
   /// Body-fat percentage above which fat is considered high.
   static double highBodyFatPct(BiologicalSex sex) => switch (sex) {
-        BiologicalSex.male => 25,
-        BiologicalSex.female => 32,
-        BiologicalSex.preferNotToSay => 28,
-      };
+    BiologicalSex.male => 25,
+    BiologicalSex.female => 32,
+    BiologicalSex.preferNotToSay => 28,
+  };
 
   static double bmi(double weightKg, double heightCm) {
     final h = HealthCalculators.clampHeightCm(heightCm) / 100;
@@ -146,9 +146,7 @@ class RecompCalculator {
       final diff = waistCm - neckCm;
       if (diff <= 0) return null;
       return 495 /
-              (1.0324 -
-                  0.19077 * _log10(diff) +
-                  0.15456 * _log10(heightCm)) -
+              (1.0324 - 0.19077 * _log10(diff) + 0.15456 * _log10(heightCm)) -
           450;
     }
 
@@ -157,9 +155,7 @@ class RecompCalculator {
       final sum = waistCm + hipCm - neckCm;
       if (sum <= 0) return null;
       return 495 /
-              (1.29579 -
-                  0.35004 * _log10(sum) +
-                  0.22100 * _log10(heightCm)) -
+              (1.29579 - 0.35004 * _log10(sum) + 0.22100 * _log10(heightCm)) -
           450;
     }
 
@@ -167,10 +163,10 @@ class RecompCalculator {
       BiologicalSex.male => maleFormula(),
       BiologicalSex.female => femaleFormula(),
       BiologicalSex.preferNotToSay => () {
-          final m = maleFormula();
-          final f = femaleFormula();
-          return (m != null && f != null) ? (m + f) / 2 : null;
-        }(),
+        final m = maleFormula();
+        final f = femaleFormula();
+        return (m != null && f != null) ? (m + f) / 2 : null;
+      }(),
     };
     if (raw == null || raw.isNaN || raw.isInfinite) return null;
     return raw.clamp(3.0, 60.0).toDouble();
@@ -285,7 +281,8 @@ class RecompCalculator {
     final fatMass = bodyFat != null ? weight * bodyFat / 100 : null;
     final leanMass = fatMass != null ? weight - fatMass : null;
 
-    final fatHigh = (waist != null && waist >= waistCutoffCm(profile.sex)) ||
+    final fatHigh =
+        (waist != null && waist >= waistCutoffCm(profile.sex)) ||
         (whtr != null && whtr >= 0.5) ||
         (bodyFat != null && bodyFat >= highBodyFatPct(profile.sex));
     final haveFatSignal = waist != null || bodyFat != null;
@@ -295,20 +292,19 @@ class RecompCalculator {
       BodyGoal goal,
       String headline,
       String explanation,
-    ) =>
-        BodyAssessment(
-          bmi: bmiValue,
-          shape: shape,
-          recommendedGoal: goal,
-          headline: headline,
-          explanation: explanation,
-          waistToHeight: whtr,
-          waistCm: waist,
-          bodyFatPct: bodyFat,
-          bodyFatIsEstimate: bodyFatIsEstimate,
-          fatMassKg: fatMass,
-          leanMassKg: leanMass,
-        );
+    ) => BodyAssessment(
+      bmi: bmiValue,
+      shape: shape,
+      recommendedGoal: goal,
+      headline: headline,
+      explanation: explanation,
+      waistToHeight: whtr,
+      waistCm: waist,
+      bodyFatPct: bodyFat,
+      bodyFatIsEstimate: bodyFatIsEstimate,
+      fatMassKg: fatMass,
+      leanMassKg: leanMass,
+    );
 
     if (bmiValue < 18.5) {
       return build(
@@ -391,20 +387,19 @@ class RecompCalculator {
     final bmiValue = bmi(profile.weightKg, profile.heightCm);
     final base = switch (goal) {
       BodyGoal.cut => profile.copyWith(
-          bodyGoal: goal,
-          goalType: GoalType.lose,
-          goalPace:
-              bmiValue >= asianObeseBmi ? GoalPace.moderate : GoalPace.mild,
-        ),
+        bodyGoal: goal,
+        goalType: GoalType.lose,
+        goalPace: bmiValue >= asianObeseBmi ? GoalPace.moderate : GoalPace.mild,
+      ),
       BodyGoal.recomp => profile.copyWith(
-          bodyGoal: goal,
-          goalType: GoalType.maintain,
-        ),
+        bodyGoal: goal,
+        goalType: GoalType.maintain,
+      ),
       BodyGoal.leanBulk => profile.copyWith(
-          bodyGoal: goal,
-          goalType: GoalType.gain,
-          goalPace: GoalPace.mild,
-        ),
+        bodyGoal: goal,
+        goalType: GoalType.gain,
+        goalPace: GoalPace.mild,
+      ),
     };
     // A new goal starts clean: no old weekly tweak, and a goal weight that
     // matches the new direction (none for maintenance).
@@ -413,7 +408,8 @@ class RecompCalculator {
       weightKg: base.weightKg,
       heightCm: base.heightCm,
     );
-    final keepGoalWeight = base.goalType != GoalType.maintain &&
+    final keepGoalWeight =
+        base.goalType != GoalType.maintain &&
         base.goalWeightKg != null &&
         GoalWeight.check(
           goal: base.goalType,
@@ -547,14 +543,18 @@ class RecompCalculator {
     int minSpanDays = 10,
   }) {
     final start = now.subtract(Duration(days: windowDays));
-    final inWindow = entries
-        .where((e) => !e.recordedAt.isBefore(start) && !e.recordedAt.isAfter(now))
-        .toList()
-      ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+    final inWindow =
+        entries
+            .where(
+              (e) =>
+                  !e.recordedAt.isBefore(start) && !e.recordedAt.isAfter(now),
+            )
+            .toList()
+          ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
     if (inWindow.length < 2) return null;
     final spanDays =
         inWindow.last.recordedAt.difference(inWindow.first.recordedAt).inHours /
-            24;
+        24;
     if (spanDays < minSpanDays) return null;
 
     final t0 = inWindow.first.recordedAt;
@@ -583,13 +583,16 @@ class RecompCalculator {
     int windowDays = 28,
   }) {
     final start = now.subtract(Duration(days: windowDays));
-    final list = measurements
-        .where((m) =>
-            m.waistCm != null &&
-            !m.recordedAt.isBefore(start) &&
-            !m.recordedAt.isAfter(now))
-        .toList()
-      ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+    final list =
+        measurements
+            .where(
+              (m) =>
+                  m.waistCm != null &&
+                  !m.recordedAt.isBefore(start) &&
+                  !m.recordedAt.isAfter(now),
+            )
+            .toList()
+          ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
     if (list.length < 2) return null;
     if (list.last.recordedAt.difference(list.first.recordedAt).inDays < 7) {
       return null;
@@ -613,7 +616,8 @@ class RecompCalculator {
     if (slope == null) {
       return CheckInResult(
         verdict: CheckInVerdict.needMoreData,
-        message: 'Log your weight at least twice, 10 or more days apart, '
+        message:
+            'Log your weight at least twice, 10 or more days apart, '
             'ideally every morning. Then add a waist measurement weekly.',
         waistChangeCm: waist,
         strengthChangePct: strength,
@@ -621,11 +625,7 @@ class RecompCalculator {
     }
 
     final pct = slope / math.max(currentWeightKg, 1) * 100;
-    CheckInResult result(
-      CheckInVerdict v,
-      String message, [
-      int adjust = 0,
-    ]) =>
+    CheckInResult result(CheckInVerdict v, String message, [int adjust = 0]) =>
         CheckInResult(
           verdict: v,
           message: message,

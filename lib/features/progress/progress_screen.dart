@@ -8,12 +8,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/fitness_models.dart';
 import '../../core/providers/catalog_providers.dart';
+import '../../core/providers/activity_provider.dart';
 import '../../core/providers/fit_providers.dart';
+import '../../core/providers/vitals_provider.dart';
 import '../../core/storage/fit_storage.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/health_calculators.dart';
+import '../../core/utils/health_vitals_math.dart';
+import '../../core/widgets/vitals_panel.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/utils/workout_analytics.dart';
 import '../today/quick_add_sheet.dart';
@@ -60,10 +64,12 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     final cutoffKey = FitStorage.dateKey(
       DateTime.now().subtract(Duration(days: _range.days - 1)),
     );
-    final rangeWeights =
-        weights.where((w) => w.dateKey.compareTo(cutoffKey) >= 0).toList();
-    final rangeSteps =
-        stepHistory.where((s) => s.dateKey.compareTo(cutoffKey) >= 0).toList();
+    final rangeWeights = weights
+        .where((w) => w.dateKey.compareTo(cutoffKey) >= 0)
+        .toList();
+    final rangeSteps = stepHistory
+        .where((s) => s.dateKey.compareTo(cutoffKey) >= 0)
+        .toList();
 
     final allFoodLogs = FitStorage.loadAllFoodLogs();
     final dailyCaloriesMap = <String, double>{};
@@ -106,8 +112,9 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     // Personal records from completed workout sessions
     final prByExercise = <String, double>{};
     for (final s in sessions.where((s) => !s.isInProgress)) {
-      for (final log in s.setLogs
-          .where((l) => l.completed && l.effectiveWeightKg > 0)) {
+      for (final log in s.setLogs.where(
+        (l) => l.completed && l.effectiveWeightKg > 0,
+      )) {
         final prev = prByExercise[log.exerciseId] ?? 0;
         if (log.effectiveWeightKg > prev) {
           prByExercise[log.exerciseId] = log.effectiveWeightKg;
@@ -121,7 +128,10 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
           ? null
           : AppBar(
               title: const Text('Progress'),
-              actions: const [_LogWeightButton(), SizedBox(width: Gap.sm)],
+              actions: const [
+                _LogWeightButton(),
+                SizedBox(width: Gap.sm),
+              ],
             ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
@@ -204,9 +214,14 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                   ),
           ),
           const SizedBox(height: Gap.md),
+          if (ref.watch(watchDataEnabledProvider)) ...[
+            const _VitalsCard(),
+            const SizedBox(height: Gap.md),
+          ],
           _ChartCard(
             title: 'Calories intake',
-            subtitle: 'Target: ${numFmt.format(plan.targetCalories.round())} kcal',
+            subtitle:
+                'Target: ${numFmt.format(plan.targetCalories.round())} kcal',
             child: calorieDays.isEmpty
                 ? _EmptyChartState(
                     icon: LucideIcons.flame,
@@ -245,15 +260,16 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                         physics: const NeverScrollableScrollPhysics(),
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 7,
-                          mainAxisSpacing: Gap.xs,
-                          crossAxisSpacing: Gap.xs,
-                          childAspectRatio: 1.4,
-                        ),
+                              crossAxisCount: 7,
+                              mainAxisSpacing: Gap.xs,
+                              crossAxisSpacing: Gap.xs,
+                              childAspectRatio: 1.4,
+                            ),
                         itemCount: 28,
                         itemBuilder: (_, idx) {
-                          final day = DateTime.now()
-                              .subtract(Duration(days: 27 - idx));
+                          final day = DateTime.now().subtract(
+                            Duration(days: 27 - idx),
+                          );
                           final key = FitStorage.dateKey(day);
                           final active = activeDateKeys.contains(key);
                           return Container(
@@ -273,10 +289,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             ),
           ),
           const SizedBox(height: Gap.md),
-          _WeeklyWorkoutsSection(
-            sessions: sessions,
-            units: profile.unitSystem,
-          ),
+          _WeeklyWorkoutsSection(sessions: sessions, units: profile.unitSystem),
           const SizedBox(height: Gap.md),
           Card(
             child: Padding(
@@ -303,7 +316,10 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                         ),
                         title: Text(exNameById[e.key] ?? e.key),
                         trailing: Text(
-                          UnitConverter.formatWeight(e.value, profile.unitSystem),
+                          UnitConverter.formatWeight(
+                            e.value,
+                            profile.unitSystem,
+                          ),
                           style: text.labelLarge,
                         ),
                       ),
@@ -312,6 +328,74 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sleep and heart rate from a watch or band, only when Health has them.
+class _VitalsCard extends ConsumerWidget {
+  const _VitalsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = context.text;
+    final all = ref.watch(healthVitalsProvider);
+    final latest = all.isEmpty ? null : all.first;
+    final week = all.take(7).toList();
+    final sleeps = [
+      for (final v in week)
+        if (v.sleepMinutes != null) v.sleepMinutes!,
+    ];
+    final resting = [
+      for (final v in week)
+        if (v.restingHeartRateBpm != null) v.restingHeartRateBpm!,
+    ];
+    String? summary;
+    if (sleeps.length >= 2 || resting.length >= 2) {
+      final parts = <String>[
+        if (sleeps.length >= 2)
+          'sleep ${HealthVitalsMath.formatSleep((sleeps.reduce((a, b) => a + b) / sleeps.length).round())}',
+        if (resting.length >= 2)
+          'resting ${(resting.reduce((a, b) => a + b) / resting.length).round()} bpm',
+      ];
+      summary = 'Average over ${week.length} days: ${parts.join(', ')}';
+    }
+    final isToday =
+        latest != null && latest.dateKey == FitStorage.dateKey(DateTime.now());
+    return _ChartCard(
+      title: 'Sleep and heart rate',
+      subtitle: latest == null
+          ? 'From your watch or band, through Health'
+          : isToday
+          ? 'Today, from Health'
+          : 'Last synced ${latest.dateKey}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          VitalsPanel(
+            vitals: latest,
+            onConnect: () async {
+              final ok = await ref
+                  .read(activityProvider.notifier)
+                  .syncWithHealth();
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? 'Synced from Health'
+                        : 'Health is not available on this phone',
+                  ),
+                ),
+              );
+            },
+          ),
+          if (summary != null) ...[
+            const SizedBox(height: Gap.sm),
+            Text(summary, style: text.bodyMedium),
+          ],
         ],
       ),
     );
@@ -338,8 +422,11 @@ class _ChartCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // Side by side when they fit; the subtitle wraps below otherwise.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Gap.sm,
               children: [
                 Text(title, style: text.titleMedium),
                 Text(subtitle, style: text.labelSmall),
@@ -401,10 +488,7 @@ class _EmptyChartState extends StatelessWidget {
 }
 
 class _WeightMovingAvgChart extends StatelessWidget {
-  const _WeightMovingAvgChart({
-    required this.entries,
-    required this.units,
-  });
+  const _WeightMovingAvgChart({required this.entries, required this.units});
 
   final List<WeightEntry> entries;
   final UnitSystem units;
@@ -459,10 +543,12 @@ class _WeightMovingAvgChart extends StatelessWidget {
                 ),
               ),
               titlesData: FlTitlesData(
-                topTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                rightTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
                 leftTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
@@ -529,12 +615,8 @@ class _WeightMovingAvgChart extends StatelessWidget {
   }
 }
 
-
 class _WeeklyWorkoutsSection extends StatelessWidget {
-  const _WeeklyWorkoutsSection({
-    required this.sessions,
-    required this.units,
-  });
+  const _WeeklyWorkoutsSection({required this.sessions, required this.units});
 
   final List<WorkoutSession> sessions;
   final UnitSystem units;
@@ -550,8 +632,7 @@ class _WeeklyWorkoutsSection extends StatelessWidget {
       weeks: 6,
     );
     final hasAny = stats.any((s) => s.workoutCount > 0);
-    final maxCount =
-        stats.fold<int>(1, (m, s) => math.max(m, s.workoutCount));
+    final maxCount = stats.fold<int>(1, (m, s) => math.max(m, s.workoutCount));
     final maxVol = stats.fold<double>(
       1,
       (m, s) => math.max(
@@ -571,7 +652,8 @@ class _WeeklyWorkoutsSection extends StatelessWidget {
               ? _EmptyChartState(
                   icon: LucideIcons.dumbbell,
                   color: fit.steps,
-                  message: 'Finish a workout session to chart weekly frequency.',
+                  message:
+                      'Finish a workout session to chart weekly frequency.',
                 )
               : SizedBox(
                   height: 150,
@@ -588,8 +670,9 @@ class _WeeklyWorkoutsSection extends StatelessWidget {
                               show: true,
                               drawVerticalLine: false,
                               getDrawingHorizontalLine: (_) => FlLine(
-                                color: colors.outlineVariant
-                                    .withValues(alpha: 0.4),
+                                color: colors.outlineVariant.withValues(
+                                  alpha: 0.4,
+                                ),
                                 strokeWidth: 1,
                               ),
                             ),
@@ -669,14 +752,15 @@ class _WeeklyWorkoutsSection extends StatelessWidget {
                           BarChartData(
                             maxY: maxVol >= 1000
                                 ? (((maxVol * 1.15) / 1000).ceil() * 1000)
-                                    .toDouble()
+                                      .toDouble()
                                 : (maxVol * 1.2).ceilToDouble(),
                             gridData: FlGridData(
                               show: true,
                               drawVerticalLine: false,
                               getDrawingHorizontalLine: (_) => FlLine(
-                                color: colors.outlineVariant
-                                    .withValues(alpha: 0.4),
+                                color: colors.outlineVariant.withValues(
+                                  alpha: 0.4,
+                                ),
                                 strokeWidth: 1,
                               ),
                             ),
@@ -725,7 +809,8 @@ class _WeeklyWorkoutsSection extends StatelessWidget {
                                     BarChartRodData(
                                       toY: units == UnitSystem.imperial
                                           ? UnitConverter.kgToLb(
-                                              stats[i].totalVolumeKg)
+                                              stats[i].totalVolumeKg,
+                                            )
                                           : stats[i].totalVolumeKg,
                                       width: 18,
                                       borderRadius: const BorderRadius.vertical(
@@ -751,10 +836,7 @@ class _WeeklyWorkoutsSection extends StatelessWidget {
 }
 
 class _StepsRangeChart extends StatelessWidget {
-  const _StepsRangeChart({
-    required this.snapshots,
-    required this.stepGoal,
-  });
+  const _StepsRangeChart({required this.snapshots, required this.stepGoal});
 
   final List<StepSnapshot> snapshots;
   final int stepGoal;
@@ -764,7 +846,8 @@ class _StepsRangeChart extends StatelessWidget {
     final fit = context.fit;
     final colors = context.colors;
     final text = context.text;
-    final maxSteps = snapshots
+    final maxSteps =
+        snapshots
             .map((s) => s.steps.toDouble())
             .fold<double>(stepGoal.toDouble(), math.max) *
         1.15;
@@ -798,10 +881,12 @@ class _StepsRangeChart extends StatelessWidget {
                 ),
               ),
               titlesData: FlTitlesData(
-                topTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                rightTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
                 leftTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
@@ -874,9 +959,8 @@ class _CaloriesRangeChart extends StatelessWidget {
     final fit = context.fit;
     final colors = context.colors;
     final text = context.text;
-    final maxY = caloriesByDay.values
-            .fold<double>(targetCalories, math.max) *
-        1.15;
+    final maxY =
+        caloriesByDay.values.fold<double>(targetCalories, math.max) * 1.15;
 
     return Semantics(
       label: 'Daily calories chart',
@@ -907,10 +991,12 @@ class _CaloriesRangeChart extends StatelessWidget {
                 ),
               ),
               titlesData: FlTitlesData(
-                topTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles:
-                    const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                rightTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
                 leftTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,

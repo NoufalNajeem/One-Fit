@@ -1,0 +1,2939 @@
+[
+ {
+  "id": "chicken_breast_grilled",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "chicken_thigh_roasted",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "turkey_breast_roasted",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 2.5
+ },
+ {
+  "id": "beef_sirloin_lean",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "beef"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "beef_tenderloin",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "beef"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "pork_tenderloin",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "pork"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "chicken_drumstick",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "deli_turkey_slice",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "beef_flank_steak",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "beef"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "chicken_wing_meat",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "beef_jerky",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "beef"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "turkey_bacon",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "pork"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "chicken_sausage",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "wild_atlantic_salmon",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "sockeye_salmon",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "cod_atlantic",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "tilapia_baked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "tuna_canned_water",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "albacore_tuna",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "shrimp_steamed",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "mackerel_atlantic",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "sardines_canned",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "trout_rainbow",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "halibut_baked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "mahi_mahi",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "haddock_baked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "catfish_baked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "snapper_baked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "egg_whole_boiled",
+  "role": "protein",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "egg",
+  "allergens": [
+   "egg"
+  ],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "egg_whites_cooked",
+  "role": "protein",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "egg",
+  "allergens": [
+   "egg"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "greek_yogurt_nonfat",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1.5,
+  "common": true
+ },
+ {
+  "id": "greek_yogurt_whole",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1.5,
+  "common": true
+ },
+ {
+  "id": "skyr_plain",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1.5
+ },
+ {
+  "id": "cottage_cheese_lowfat",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1.5
+ },
+ {
+  "id": "cottage_cheese_4pct",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1.5
+ },
+ {
+  "id": "milk_skim",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "milk_2pct",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "milk_whole",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kefir_plain",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2
+ },
+ {
+  "id": "mozzarella_part_skim",
+  "role": "snack",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1
+ },
+ {
+  "id": "feta_cheese",
+  "role": "snack",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1
+ },
+ {
+  "id": "ricotta_part_skim",
+  "role": "snack",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1
+ },
+ {
+  "id": "paneer_fresh",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1.5,
+  "common": true
+ },
+ {
+  "id": "soy_milk_unsweetened",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "soy"
+  ],
+  "max": 2
+ },
+ {
+  "id": "almond_milk_unsweetened",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "nuts"
+  ],
+  "max": 2
+ },
+ {
+  "id": "oat_milk_plain",
+  "role": "dairy",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "whey_protein_isolate",
+  "role": "snack",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1,
+  "common": true
+ },
+ {
+  "id": "casein_protein_powder",
+  "role": "snack",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1
+ },
+ {
+  "id": "rolled_oats_dry",
+  "role": "carb",
+  "meals": [
+   "breakfast"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "steel_cut_oats_cooked",
+  "role": "carb",
+  "meals": [
+   "breakfast"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "brown_rice_cooked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "white_rice_cooked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3
+ },
+ {
+  "id": "basmati_rice_cooked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "quinoa_cooked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3
+ },
+ {
+  "id": "buckwheat_cooked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 2
+ },
+ {
+  "id": "barley_pearled_cooked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3
+ },
+ {
+  "id": "bulgur_cooked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3
+ },
+ {
+  "id": "couscous_cooked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3
+ },
+ {
+  "id": "whole_wheat_pasta",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3
+ },
+ {
+  "id": "spaghetti_regular",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "whole_wheat_bread",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "sourdough_bread",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3
+ },
+ {
+  "id": "ezekiel_bread",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "corn_tortilla",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3
+ },
+ {
+  "id": "whole_wheat_tortilla",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "english_muffin_ww",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3
+ },
+ {
+  "id": "bagel_plain",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "rice_cakes_brown",
+  "role": "snack",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "black_beans_cooked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2.5
+ },
+ {
+  "id": "chickpeas_cooked",
+  "role": "protein",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "lentils_cooked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kidney_beans_cooked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "pinto_beans_cooked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2.5
+ },
+ {
+  "id": "edamame_shelled",
+  "role": "protein",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "soy"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "tofu_firm",
+  "role": "protein",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "soy"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "tempeh_cooked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "soy"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "seitan_cooked",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 2.5
+ },
+ {
+  "id": "green_peas_cooked",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "sweet_potato_baked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3
+ },
+ {
+  "id": "russet_potato_baked",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3
+ },
+ {
+  "id": "corn_sweet_yellow",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3
+ },
+ {
+  "id": "oat_bran_cooked",
+  "role": "carb",
+  "meals": [
+   "breakfast"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3
+ },
+ {
+  "id": "broccoli_steamed",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "spinach_raw",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "spinach_cooked",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kale_raw",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "romaine_lettuce",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "arugula_raw",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "asparagus_steamed",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "brussels_sprouts",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "cauliflower_steamed",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "carrots_raw",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "bell_pepper_red",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "bell_pepper_green",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "tomato_raw",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "cherry_tomatoes",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "cucumber_sliced",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "zucchini_cooked",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "green_beans_steamed",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "mushrooms_white",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "cabbage_green",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "celery_raw",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "beets_cooked",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "eggplant_cooked",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "bok_choy_cooked",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "butternut_squash",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2
+ },
+ {
+  "id": "okra_cooked",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "radishes_raw",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "artichoke_cooked",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "snow_peas",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "spaghetti_squash",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "banana_medium",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "apple_medium",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "blueberries_raw",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "strawberries_raw",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "raspberries_raw",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "blackberries_raw",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "orange_navel",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "grapefruit_pink",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "grapes_red",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "watermelon_diced",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "cantaloupe_diced",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "pineapple_chunks",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "mango_sliced",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "peach_medium",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "pear_medium",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kiwi_green",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "cherries_sweet",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "plum_medium",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "pomegranate_arils",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "papaya_cubed",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "dates_medjool",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "raisins_seedless",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "apricots_fresh",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "cranberries_dried",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "figs_fresh",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "honeydew_diced",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "avocado_fresh",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "lunch"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1
+ },
+ {
+  "id": "almonds_raw",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "nuts"
+  ],
+  "max": 1,
+  "common": true
+ },
+ {
+  "id": "walnuts_halves",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "nuts"
+  ],
+  "max": 1,
+  "common": true
+ },
+ {
+  "id": "cashews_roasted",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "nuts"
+  ],
+  "max": 1,
+  "common": true
+ },
+ {
+  "id": "pecans_halves",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "nuts"
+  ],
+  "max": 1
+ },
+ {
+  "id": "pistachios_shelled",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "nuts"
+  ],
+  "max": 1
+ },
+ {
+  "id": "peanuts_dry_roasted",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "nuts"
+  ],
+  "max": 1,
+  "common": true
+ },
+ {
+  "id": "peanut_butter_natural",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy",
+   "nuts"
+  ],
+  "max": 1,
+  "common": true
+ },
+ {
+  "id": "almond_butter",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy",
+   "nuts"
+  ],
+  "max": 1
+ },
+ {
+  "id": "chia_seeds",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1
+ },
+ {
+  "id": "flaxseed_ground",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1
+ },
+ {
+  "id": "pumpkin_seeds",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1
+ },
+ {
+  "id": "sunflower_seeds",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1
+ },
+ {
+  "id": "macadamia_nuts",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "nuts"
+  ],
+  "max": 1
+ },
+ {
+  "id": "brazil_nuts",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "nuts"
+  ],
+  "max": 1
+ },
+ {
+  "id": "hemp_seeds",
+  "role": "fat",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1
+ },
+ {
+  "id": "hummus_classic",
+  "role": "snack",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1
+ },
+ {
+  "id": "salsa_tomato",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "honey_raw",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "maple_syrup",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "dark_chocolate_70",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "popcorn_air_popped",
+  "role": "snack",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "common": true
+ },
+ {
+  "id": "granola_oat",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten",
+   "nuts"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "corn_chips",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "pretzels_hard",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "protein_bar_whey",
+  "role": "snack",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy",
+   "nuts"
+  ],
+  "max": 1
+ },
+ {
+  "id": "coffee_black",
+  "role": "drink",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "green_tea",
+  "role": "drink",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "kerala_rice_puttu",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_wheat_puttu",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_ragi_puttu",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_kadala_curry",
+  "role": "protein",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_appam",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_palappam",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_idiyappam",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_dosa",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_idli",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_uzhunnu_vada",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_sambar",
+  "role": "veg",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_upma",
+  "role": "carb",
+  "meals": [
+   "breakfast"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_pathiri",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_matta_rice",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_white_rice",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_kanji_payar",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_sadya_plate",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy",
+   "gluten",
+   "nuts"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_parippu_curry",
+  "role": "protein",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_avial",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_cabbage_thoran",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_beans_thoran",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_olan",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_kaalan",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2
+ },
+ {
+  "id": "kerala_pulissery",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2
+ },
+ {
+  "id": "kerala_erissery",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_moru_curry",
+  "role": "dairy",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_rasam",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "kerala_pachadi",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_kichadi",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_meen_curry",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_meen_varuthathu",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_karimeen_pollichathu",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_chemmeen_curry",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_mathi_fry",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_chicken_curry",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_chicken_fry",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_beef_ularthiyathu",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "beef"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_beef_curry",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "beef"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_mutton_stew",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_egg_roast",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "egg",
+  "allergens": [
+   "egg"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_egg_curry",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "egg",
+  "allergens": [
+   "egg"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_duck_roast",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_kappa_boiled",
+  "role": "carb",
+  "meals": [
+   "breakfast",
+   "lunch"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_kappa_puzhukku",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_malabar_parotta",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_chapati",
+  "role": "carb",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "gluten"
+  ],
+  "max": 3,
+  "common": true
+ },
+ {
+  "id": "kerala_thalassery_biryani",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "dairy",
+   "gluten"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_ghee_rice",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_veg_stew",
+  "role": "veg",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_soya_roast",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "soy"
+  ],
+  "max": 1.5,
+  "common": true
+ },
+ {
+  "id": "kerala_paneer_curry",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1.5,
+  "common": true
+ },
+ {
+  "id": "kerala_curd_cup",
+  "role": "dairy",
+  "meals": [
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_boiled_eggs_2",
+  "role": "protein",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "egg",
+  "allergens": [
+   "egg"
+  ],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_pazham_pori",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_banana_chips",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_unniyappam",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_achappam",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_kozhukatta",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_ela_ada",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_parippu_vada",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_sukhiyan",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_pal_payasam",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy",
+   "nuts"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_ada_pradhaman",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy",
+   "nuts"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_sharkara_upperi",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_moru_drink",
+  "role": "dairy",
+  "meals": [
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_sulaimani",
+  "role": "drink",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "kerala_chaya",
+  "role": "treat",
+  "meals": [
+   "snack"
+  ],
+  "pattern": "veg",
+  "allergens": [
+   "dairy"
+  ],
+  "max": 1,
+  "tag": "limit"
+ },
+ {
+  "id": "kerala_tender_coconut",
+  "role": "drink",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "kerala_nendran_banana",
+  "role": "fruit",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2,
+  "common": true
+ },
+ {
+  "id": "kerala_ayala_curry",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "nonveg",
+  "allergens": [
+   "seafood"
+  ],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "kerala_kattan_chaya",
+  "role": "drink",
+  "meals": [
+   "breakfast",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2
+ },
+ {
+  "id": "kerala_cherupayar_curry",
+  "role": "protein",
+  "meals": [
+   "breakfast",
+   "lunch",
+   "dinner",
+   "snack"
+  ],
+  "pattern": "vegan",
+  "allergens": [],
+  "max": 2.5,
+  "common": true
+ },
+ {
+  "id": "soya_chunks_dry",
+  "role": "protein",
+  "meals": [
+   "lunch",
+   "dinner"
+  ],
+  "pattern": "vegan",
+  "allergens": [
+   "soy"
+  ],
+  "max": 1.5,
+  "common": true
+ }
+]

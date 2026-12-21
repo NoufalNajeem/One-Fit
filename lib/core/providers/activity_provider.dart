@@ -10,7 +10,9 @@ import '../services/notification_service.dart';
 import '../services/sensor_health_service.dart';
 import '../storage/fit_storage.dart';
 import '../utils/health_calculators.dart';
+import '../utils/step_sources.dart';
 import 'fit_providers.dart';
+import 'vitals_provider.dart';
 
 class ActivityState {
   const ActivityState({
@@ -24,10 +26,33 @@ class ActivityState {
     required this.isPaused,
     required this.healthSyncedAt,
     required this.statusNote,
+    this.phoneSteps = 0,
+    this.healthSteps,
+    this.healthSource,
+    this.manualSteps = 0,
+    this.stepSource = 'Phone',
+    this.phoneAtHealthSync,
   });
 
+  /// Phone count when Health was last read (see [StepSources]).
+  final int? phoneAtHealthSync;
+
   final String dateKey;
+
+  /// What the app shows: the higher of the phone count (plus manual steps)
+  /// and the Health count, never both added. See [StepSources].
   final int todaySteps;
+
+  /// This phone's step sensor, today.
+  final int phoneSteps;
+
+  /// Health Connect / Apple Health, best single app; null until synced.
+  final int? healthSteps;
+  final String? healthSource;
+  final int manualSteps;
+
+  /// Where [todaySteps] comes from ("Phone", "Noise"...).
+  final String stepSource;
   final int activeMinutes;
   final bool activeMinutesEstimated;
   final DateTime lastMovementAt;
@@ -52,8 +77,23 @@ class ActivityState {
     DateTime? healthSyncedAt,
     bool clearHealthSyncedAt = false,
     String? statusNote,
+    int? phoneSteps,
+    int? healthSteps,
+    String? healthSource,
+    bool clearHealth = false,
+    int? manualSteps,
+    String? stepSource,
+    int? phoneAtHealthSync,
   }) {
     return ActivityState(
+      phoneAtHealthSync: clearHealth
+          ? null
+          : (phoneAtHealthSync ?? this.phoneAtHealthSync),
+      phoneSteps: phoneSteps ?? this.phoneSteps,
+      healthSteps: clearHealth ? null : (healthSteps ?? this.healthSteps),
+      healthSource: clearHealth ? null : (healthSource ?? this.healthSource),
+      manualSteps: manualSteps ?? this.manualSteps,
+      stepSource: stepSource ?? this.stepSource,
       dateKey: dateKey ?? this.dateKey,
       todaySteps: todaySteps ?? this.todaySteps,
       activeMinutes: activeMinutes ?? this.activeMinutes,
@@ -63,8 +103,9 @@ class ActivityState {
       idleAlertActive: idleAlertActive ?? this.idleAlertActive,
       pedometerAvailable: pedometerAvailable ?? this.pedometerAvailable,
       isPaused: isPaused ?? this.isPaused,
-      healthSyncedAt:
-          clearHealthSyncedAt ? null : (healthSyncedAt ?? this.healthSyncedAt),
+      healthSyncedAt: clearHealthSyncedAt
+          ? null
+          : (healthSyncedAt ?? this.healthSyncedAt),
       statusNote: statusNote ?? this.statusNote,
     );
   }
@@ -80,8 +121,25 @@ class ActivityState {
 class ActivityNotifier extends Notifier<ActivityState> {
   StreamSubscription<int>? _stepSub;
   StreamSubscription<AccelerometerEvent>? _accelSub;
+  static const Duration _movementUpdateGap = Duration(seconds: 10);
   Timer? _idleTimer;
   AppLifecycleListener? _lifecycle;
+
+  /// Re-reads Health every 5 minutes while the app is open, so new watch
+  /// readings appear without tapping Sync. Stopped when the app is in the
+  /// background (Android does not let apps read Health Connect there).
+  Timer? _healthTimer;
+  static const Duration healthRefreshEvery = Duration(minutes: 5);
+
+  void _startHealthTimer() {
+    _healthTimer?.cancel();
+    _healthTimer = Timer.periodic(healthRefreshEvery, (_) {
+      if (!state.isPaused) autoSyncWithHealthIfAuthorized();
+    });
+  }
+
+  @visibleForTesting
+  bool get healthTimerRunning => _healthTimer?.isActive ?? false;
   int? _pedometerBaseline;
   int? _lastRawDeviceSteps;
   int _pausedSteps = 0;
@@ -121,19 +179,34 @@ class ActivityNotifier extends Notifier<ActivityState> {
 
     if (ref.read(userProfileProvider).onboardingComplete) {
       Future.microtask(autoSyncWithHealthIfAuthorized);
+      _startHealthTimer();
     }
 
+    final legacyHealth = persisted?.syncedFromHealth == true;
     return ActivityState(
       dateKey: dateKey,
       todaySteps: persisted?.steps ?? 0,
+      // Older saves had one mixed number: treat it as Health if it was
+      // synced, else as phone steps.
+      phoneSteps:
+          persisted?.phoneSteps ?? (legacyHealth ? 0 : (persisted?.steps ?? 0)),
+      healthSteps:
+          persisted?.healthSteps ?? (legacyHealth ? persisted?.steps : null),
+      healthSource:
+          persisted?.healthSource ??
+          (persisted?.stepSource == 'Phone' ? null : persisted?.stepSource),
+      manualSteps: persisted?.manualSteps ?? 0,
+      phoneAtHealthSync: persisted?.phoneAtHealthSync,
+      stepSource: persisted?.stepSource ?? (legacyHealth ? 'Health' : 'Phone'),
       activeMinutes: persisted?.activeMinutes ?? 0,
       activeMinutesEstimated: persisted?.activeMinutesEstimated ?? true,
       lastMovementAt: DateTime.now(),
       idleAlertActive: false,
       pedometerAvailable: false,
       isPaused: false,
-      healthSyncedAt:
-          persisted?.syncedFromHealth == true ? persisted?.updatedAt : null,
+      healthSyncedAt: persisted?.syncedFromHealth == true
+          ? persisted?.updatedAt
+          : null,
       statusNote: 'Manual step tracking ready',
     );
   }
@@ -172,17 +245,21 @@ class ActivityNotifier extends Notifier<ActivityState> {
       final accelStream =
           accelStreamOverride ?? sensorService.startAccelerometerStream();
       if (accelStream != null) {
-        _accelSub = accelStream.listen(
-          (event) {
-            if (_analyzer.isSignificantMovement(event.x, event.y, event.z)) {
+        _accelSub = accelStream.listen((event) {
+          if (_analyzer.isSignificantMovement(event.x, event.y, event.z)) {
+            // The sensor fires many times a second while walking. Idle is
+            // judged in whole minutes, so one update every few seconds is
+            // plenty and keeps Today from rebuilding on every sample.
+            final now = DateTime.now();
+            if (state.idleAlertActive ||
+                now.difference(state.lastMovementAt) >= _movementUpdateGap) {
               state = state.copyWith(
-                lastMovementAt: DateTime.now(),
+                lastMovementAt: now,
                 idleAlertActive: false,
               );
             }
-          },
-          onError: (_) {},
-        );
+          }
+        }, onError: (_) {});
       }
 
       _idleTimer ??= Timer.periodic(
@@ -204,12 +281,17 @@ class ActivityNotifier extends Notifier<ActivityState> {
         activeMinutes: state.activeMinutes,
         activeMinutesEstimated: state.activeMinutesEstimated,
         syncedFromHealth: state.healthSyncedAt != null,
+        phoneSteps: state.phoneSteps,
+        healthSteps: state.healthSteps,
+        manualSteps: state.manualSteps,
+        stepSource: state.stepSource,
       );
     }
 
     final persistedNext = FitStorage.loadStepSnapshot(nextDateKey);
     if (_lastRawDeviceSteps != null) {
-      _pedometerBaseline = _lastRawDeviceSteps! - (persistedNext?.steps ?? 0);
+      _pedometerBaseline =
+          _lastRawDeviceSteps! - (persistedNext?.phoneSteps ?? 0);
       await FitStorage.savePedometerBaseline(nextDateKey, _pedometerBaseline!);
     } else {
       _pedometerBaseline = FitStorage.loadPedometerBaseline(nextDateKey);
@@ -218,6 +300,12 @@ class ActivityNotifier extends Notifier<ActivityState> {
     state = state.copyWith(
       dateKey: nextDateKey,
       todaySteps: persistedNext?.steps ?? 0,
+      phoneSteps: persistedNext?.phoneSteps ?? 0,
+      healthSteps: persistedNext?.healthSteps,
+      clearHealth: persistedNext?.healthSteps == null,
+      manualSteps: persistedNext?.manualSteps ?? 0,
+      phoneAtHealthSync: persistedNext?.phoneAtHealthSync,
+      stepSource: persistedNext?.stepSource ?? 'Phone',
       activeMinutes: persistedNext?.activeMinutes ?? 0,
       activeMinutesEstimated: persistedNext?.activeMinutesEstimated ?? true,
       idleAlertActive: false,
@@ -238,21 +326,18 @@ class ActivityNotifier extends Notifier<ActivityState> {
 
     if (_pedometerBaseline == null || rawDeviceSteps < _pedometerBaseline!) {
       // First reading today or device rebooted (cumulative counter reset).
-      _pedometerBaseline = rawDeviceSteps - state.todaySteps;
+      // Only the phone's own count continues; watch steps are never added.
+      _pedometerBaseline = rawDeviceSteps - state.phoneSteps;
       FitStorage.savePedometerBaseline(activeDateKey, _pedometerBaseline!);
     }
 
-    final dailySteps = math.max(0, rawDeviceSteps - (_pedometerBaseline ?? 0));
-    final activeMins = state.activeMinutesEstimated
-        ? (dailySteps / 100).round()
-        : state.activeMinutes;
-
-    state = state.copyWith(
-      dateKey: activeDateKey,
-      todaySteps: dailySteps,
-      activeMinutes: activeMins,
-      pedometerAvailable: true,
-      statusNote: 'Live pedometer connected',
+    final phone = math.max(0, rawDeviceSteps - (_pedometerBaseline ?? 0));
+    state = _withSteps(
+      state.copyWith(
+        dateKey: activeDateKey,
+        phoneSteps: phone,
+        pedometerAvailable: true,
+      ),
     );
 
     final now = DateTime.now();
@@ -279,6 +364,7 @@ class ActivityNotifier extends Notifier<ActivityState> {
   }
 
   Future<void> _onAppPaused() async {
+    _healthTimer?.cancel();
     _pausedSteps = state.todaySteps;
     state = state.copyWith(isPaused: true);
     await _persistSnapshot(syncedFromHealth: state.healthSyncedAt != null);
@@ -294,6 +380,7 @@ class ActivityNotifier extends Notifier<ActivityState> {
   }
 
   Future<void> _onAppResumed() async {
+    _startHealthTimer();
     ref.read(currentDateKeyProvider.notifier).refreshDate();
     final hadMovementWhilePaused = state.todaySteps > _pausedSteps;
     state = state.copyWith(
@@ -323,15 +410,13 @@ class ActivityNotifier extends Notifier<ActivityState> {
   }
 
   Future<void> addManualSteps(int delta) async {
-    final nextSteps = math.max(0, state.todaySteps + delta);
-    final activeMins = state.activeMinutesEstimated
-        ? (nextSteps / 100).round()
-        : state.activeMinutes;
-    state = state.copyWith(
-      todaySteps: nextSteps,
-      activeMinutes: activeMins,
-      lastMovementAt: DateTime.now(),
-      idleAlertActive: false,
+    final manual = math.max(-state.phoneSteps, state.manualSteps + delta);
+    state = _withSteps(
+      state.copyWith(
+        manualSteps: manual,
+        lastMovementAt: DateTime.now(),
+        idleAlertActive: false,
+      ),
     );
     await _persistSnapshot(syncedFromHealth: false);
   }
@@ -339,15 +424,16 @@ class ActivityNotifier extends Notifier<ActivityState> {
   /// Auto-syncs steps and active minutes on launch/resume when permission was
   /// already granted, without prompting the user.
   Future<bool> autoSyncWithHealthIfAuthorized() async {
-    final permitted =
-        await SensorHealthService.instance.hasHealthPermission();
+    if (!ref.read(watchDataEnabledProvider)) return false;
+    final permitted = await SensorHealthService.instance.hasHealthPermission();
     if (!permitted) return false;
     return _syncHealthValues();
   }
 
   Future<bool> syncWithHealth() async {
-    final granted =
-        await SensorHealthService.instance.requestHealthAuthorization();
+    if (!ref.read(watchDataEnabledProvider)) return false;
+    final granted = await SensorHealthService.instance
+        .requestHealthAuthorization();
     if (!granted) {
       state = state.copyWith(
         statusNote: 'Health permission not granted — manual mode active',
@@ -358,41 +444,60 @@ class ActivityNotifier extends Notifier<ActivityState> {
   }
 
   Future<bool> _syncHealthValues() async {
-    final healthSteps =
-        await SensorHealthService.instance.fetchTodayStepsFromHealth();
-    final healthActiveMins =
-        await SensorHealthService.instance.fetchTodayActiveMinutesFromHealth();
+    final best = await SensorHealthService.instance.fetchTodayStepsBestSource();
+    final healthSteps = best?.$1;
+    final healthActiveMins = await SensorHealthService.instance
+        .fetchTodayActiveMinutesFromHealth();
 
-    final mergedSteps = healthSteps != null
-        ? math.max(state.todaySteps, healthSteps)
-        : state.todaySteps;
+    final (mergedSteps, source) = StepSources.combine(
+      phone: state.phoneSteps,
+      manual: state.manualSteps,
+      phoneLive: _phoneLive(state),
+      health: healthSteps ?? state.healthSteps,
+      healthSource: best?.$2 ?? state.healthSource,
+      // A fresh Health count starts the live phone top-up from now.
+      phoneAtHealthSync: healthSteps != null
+          ? state.phoneSteps
+          : state.phoneAtHealthSync,
+    );
     final hasMeasuredActiveMins =
         healthActiveMins != null && healthActiveMins > 0;
     final nextActiveMins = hasMeasuredActiveMins
         ? healthActiveMins
         : (state.activeMinutesEstimated
-            ? (mergedSteps / 100).round()
-            : state.activeMinutes);
+              ? (mergedSteps / 100).round()
+              : state.activeMinutes);
 
     state = state.copyWith(
       todaySteps: mergedSteps,
+      stepSource: source,
+      healthSteps: healthSteps,
+      healthSource: best?.$2,
+      phoneAtHealthSync: healthSteps != null ? state.phoneSteps : null,
       activeMinutes: nextActiveMins,
-      activeMinutesEstimated:
-          hasMeasuredActiveMins ? false : state.activeMinutesEstimated,
+      activeMinutesEstimated: hasMeasuredActiveMins
+          ? false
+          : state.activeMinutesEstimated,
       healthSyncedAt: DateTime.now(),
       statusNote: healthSteps != null
           ? 'Synced from Health'
-          : 'Health connected — no new steps yet',
+          : 'Health connected: no steps there yet',
     );
     await _persistSnapshot(syncedFromHealth: true);
+    // Sleep, heart rate and distance from a watch or band, when Health has
+    // them. Failures leave the step sync untouched.
+    try {
+      await ref.read(healthVitalsProvider.notifier).syncFromHealth();
+    } catch (_) {}
     return true;
   }
 
   void triggerIdleAlertForDebug() {
     final profile = ref.read(userProfileProvider);
     state = state.copyWith(
-      lastMovementAt:
-          DateTime.now().subtract(Duration(minutes: profile.idleAlertMinutes)),
+      lastMovementAt: DateTime.now().subtract(
+        Duration(minutes: profile.idleAlertMinutes),
+      ),
       idleAlertActive: true,
     );
     if (profile.idleAlertsEnabled) {
@@ -414,8 +519,47 @@ class ActivityNotifier extends Notifier<ActivityState> {
       activeMinutes: state.activeMinutes,
       activeMinutesEstimated: state.activeMinutesEstimated,
       syncedFromHealth: syncedFromHealth,
+      phoneSteps: state.phoneSteps,
+      healthSteps: state.healthSteps,
+      manualSteps: state.manualSteps,
+      stepSource: state.stepSource,
+      healthSource: state.healthSource,
+      phoneAtHealthSync: state.phoneAtHealthSync,
     );
   }
+
+  /// [s] with the shown steps recomputed from the phone, manual and Health
+  /// counts (the higher wins; they are never added) and active minutes
+  /// re-estimated when they are not measured.
+  ActivityState _withSteps(ActivityState s) {
+    final (steps, source) = StepSources.combine(
+      phone: s.phoneSteps,
+      manual: s.manualSteps,
+      phoneLive: _phoneLive(s),
+      health: s.healthSteps,
+      healthSource: s.healthSource,
+      phoneAtHealthSync: s.phoneAtHealthSync,
+    );
+    return s.copyWith(
+      todaySteps: steps,
+      stepSource: source,
+      activeMinutes: s.activeMinutesEstimated
+          ? (steps / 100).round()
+          : s.activeMinutes,
+      statusNote: source == 'Phone'
+          ? (s.pedometerAvailable
+                ? 'Live from this phone'
+                : 'Counting with this phone')
+          : source.endsWith('+ phone')
+          ? 'Watch steps plus live phone steps since the last check'
+          : 'From $source',
+    );
+  }
+
+  /// The phone's own count is the main one when its step sensor works (live
+  /// readings arrived) or it has counted anything today.
+  static bool _phoneLive(ActivityState s) =>
+      s.pedometerAvailable || s.phoneSteps > 0;
 
   Future<void> _persistSnapshotFor({
     required String dateKey,
@@ -423,6 +567,12 @@ class ActivityNotifier extends Notifier<ActivityState> {
     required int activeMinutes,
     required bool activeMinutesEstimated,
     required bool syncedFromHealth,
+    int? phoneSteps,
+    int? healthSteps,
+    int manualSteps = 0,
+    String? stepSource,
+    String? healthSource,
+    int? phoneAtHealthSync,
   }) async {
     _lastPersistedAt = DateTime.now();
     final snapshot = StepSnapshot(
@@ -432,16 +582,25 @@ class ActivityNotifier extends Notifier<ActivityState> {
       activeMinutesEstimated: activeMinutesEstimated,
       updatedAt: _lastPersistedAt,
       syncedFromHealth: syncedFromHealth,
+      phoneSteps: phoneSteps,
+      healthSteps: healthSteps,
+      manualSteps: manualSteps,
+      stepSource: stepSource,
+      healthSource: healthSource,
+      phoneAtHealthSync: phoneAtHealthSync,
     );
     await ref.read(stepHistoryProvider.notifier).upsertSnapshot(snapshot);
   }
 
   void _cleanupAll() {
+    _healthTimer?.cancel();
+    _healthTimer = null;
     _pauseStreams();
     _lifecycle?.dispose();
     _lifecycle = null;
   }
 }
 
-final activityProvider =
-    NotifierProvider<ActivityNotifier, ActivityState>(ActivityNotifier.new);
+final activityProvider = NotifierProvider<ActivityNotifier, ActivityState>(
+  ActivityNotifier.new,
+);

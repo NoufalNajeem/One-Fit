@@ -316,3 +316,188 @@ Bugs found by the new tests and fixed: text controllers disposed while a dialog/
 
 ## RELEASE BLOCKER: exercise photos
 The exercise TEXT in free-exercise-db is public domain (Unlicense). The PHOTOS are not: the dataset README says "Do not assume they are public domain; review copyright ownership before using them in commercial or public-facing projects". Fine for the owner's own phone. **Before any Play Store / public release**, either get permission from the photo owners, replace them with your own or licensed images, or ship text-only with `--no-images` (the app falls back to an icon). Applies to the original 70 images too.
+
+---
+
+# Round 10: "Your diet" tab (2026-12-19, built by reviewer, v1.0.4+5)
+
+Owner asked for a Nutrition tab that builds a diet from the profile and meals per day, suggests a safe pace, asks questions, lets the user choose foods per meal, helps complete a balanced diet (carb, protein, fat, fibre) and shows a disclaimer. Later: prefer everyday foods (rice, chapati, dosa, egg, chicken, fish, meat, soy, paneer, curd, moong dal, peanut, milk, banana, fruit).
+
+**Nutrition now has 4 tabs:** Daily log | Food search | Your diet | Calculator.
+
+- [x] **Pace first.** `DietPlanner.adviceFor` suggests lose 0.25 kg/wk (BMI 23-27.5), 0.5 kg/wk (BMI >= 27.5), gain 0.5 kg/wk (BMI < 18.5), maintain otherwise. Only 0.25 and 0.5 kg/wk are offered (about 250-500 kcal/day, WHO / ICMR-NIN 2024). Choosing a goal/pace in the wizard updates the profile, so Today, Progress and the calorie target all agree.
+- [x] **Questions (6 steps):** health check + disclaimer, goal and pace, meals per day (3-6) and eating style (vegan / vegetarian / egg / non-veg), foods to avoid (dairy, nuts, gluten, soy, seafood, egg, beef, pork), foods you like (Kerala first), review.
+- [x] **Safety gates.** Kidney disease or an eating disorder blocks the plan (see a doctor first). Pregnancy/breastfeeding and under 18 are held at maintenance. Diabetes, blood pressure, heart, thyroid and age 60+ get a "check this plan with your doctor" note. The disclaimer must be accepted and is repeated on the plan. This is general guidance, not medical advice.
+- [x] **Plan builder (pure Dart, tested).** Per-meal templates, protein shared across meals (aim 20-40 g per main meal), realistic portions (gram caps per food group), half-serving steps, no food repeated in a day, fibre >= max(25 g, 14 g per 1000 kcal), fat 20-30% of energy. A tuning loop keeps calories within about +/-10% and protein near target.
+- [x] **Everyday foods first.** `diet_catalog.json` marks 102 of 238 foods `common` (rice, chapati, puttu, idli, dosa, appam, oats, eggs, chicken, beef, fish, tofu, soya, paneer, dals, thoran/avial/sambar, banana and other fruit, milk, curd, peanuts...). The picker tries unused common foods first, favourites count as common, rare grains/greens (quinoa, barley, kale, tempeh...) are not chosen unless the user picks them. Tests require >= 90% of items to be common for every eating style.
+- [x] **Edit and complete.** +/- portions, swap, remove, add (searchable picker, grouped by suitability), "Show different foods", "Rebalance portions" when targets change (e.g. after a new weigh-in), gap cards (calories, protein, carbs, fat, fibre) with one-tap suggestions and "Add to which meal?", balance checklist (veg at lunch/dinner, fruit, protein at each main meal, calcium, fibre, fat range), "Log meal" / "Log all" into the Daily log.
+- [x] Plan is stored in Hive (`fitone_diet`), included in export, removed by Delete all data.
+
+Files: `tool/build_diet_catalog.py`, `assets/data/diet_catalog.json`, `lib/core/models/diet_models.dart`, `lib/core/utils/diet_planner.dart`, `lib/core/providers/diet_providers.dart`, `lib/features/nutrition/diet/*`, tests `test/diet_planner_test.dart` (30, includes a 256-combination matrix), `test/diet_ui_test.dart` (16).
+
+Bugs found by the new tests and fixed: Daily log header overflowed at 320 dp (kcal text + Add food button; now flexible), the +/- portion buttons were 40 px (now 48 px), a curly-braces lint in `online_food_service.dart`.
+
+Known limits (honest):
+- [ ] **Small vegetarian / vegan targets:** a 99 g protein target (small woman, high activity) cannot be met from food alone without supplements. The plan accepts 55% of target for veg/vegan (70% for egg/non-veg), shows the shortfall, and suggests the best foods to close it (soya chunks, tofu, paneer, dal, peanuts, whey if the user adds it).
+- [ ] Nutrient data are from the bundled `foods.json` (rounded, generic). No micronutrients (iron, B12, calcium amounts) beyond the simple checklist.
+- [ ] Not run on a real phone yet; layouts were checked in widget tests at 320/390 dp and 2x text.
+- [ ] The photo-licence **release blocker** above still applies.
+
+---
+
+# Round 11: edit profile details (2026-12-19, v1.0.5+6)
+
+Owner asked to edit name, weight, height and the other details after setup, with every calculation updating at once.
+
+- [x] **Edit your details** screen (`lib/features/profile/edit_profile_screen.dart`), opened from the pencil in the Profile header or the first row in Profile > Settings. Edits name, sex, birth year, height, weight (tap +/-, drag or type), units, activity level, goal, pace and goal weight.
+- [x] **Live preview** of the new calories, protein and water, with "+/- N kcal compared with now", before saving. Save is off until something changes, and off if the details are invalid.
+- [x] **Immediate effect.** BMR, TDEE, calorie, protein and water targets, BMI, Today rings, notifications and the diet-plan "Rebalance portions" banner all derive from the profile provider, so one save updates everything. A new weight also adds today's entry to the weight trend.
+- [x] **Consistency rules** (`lib/core/utils/profile_edit.dart`, pure, tested): blank name -> Athlete; weight/height/goal/pace changes drop the old weekly calorie tweak; maintenance clears the goal weight; lose/gain always keep a goal weight that points the right way (re-suggested if weight or goal change makes it wrong); under 18 shows the maintenance note.
+- Tests: `test/profile_edit_test.dart` (20): rules, edit-and-save flow, header update, weight trend, unit switch, 320 dp at 2x text, tap-size guidelines.
+
+---
+
+# Round 12: owner's bug list from phone testing (2026-12-20, v1.0.6+7)
+
+- [x] **1. Exercise list not showing.** The filters (search, five library chips, muscle chips, count) took the whole screen once the keyboard opened, leaving no room for the list. Filters now scroll with the list, and the library and muscle chips are hidden while typing. The in-workout picker is rebuilt (fixed height that follows the keyboard, search, library chips, count). Tests: small phone with the keyboard open.
+- [x] **2. Add an exercise.** "Create exercise" in the Exercises tab and "Create new" in the picker: name, type (gym/home/cardio/stretch), muscle, reps or time, sets, rest, equipment, notes. Stored in `fitone_custom_exercises`, listed first, exported, removed by Delete all data. Save button is pinned so it is always reachable.
+- [x] **3. Resume.** The session now stores exercise order, current exercise and part (warm-up / workout / cool-down). Resume skips the warm-up, opens the same exercise with the same clock and keeps the plan's set/rep targets.
+- [x] **4. Timer starts at Start.** New sessions open on a ready screen (exercises, rest time, warm-up switch, "Start workout"). Nothing is timed or stored until Start. Pause / Resume timer added. The clock is now a live ticker (it used to redraw only when something else changed).
+- [x] **5. Custom workout.** Start workout offers **Custom workout** (no plan, no day) above the plan list. Add any exercises, add sets, name it, and at the end save it as a routine. Opening a session and finishing with no sets offers to discard it instead of saving an empty workout (this was the source of the "0 sets, 0 kg" history entries; those are now hidden too).
+- [x] **6. Calories.** `WorkoutCalories` (pure, 15 tests): MET values scaled by the person's own resting rate (Mifflin-St Jeor from weight, height, age, sex), per finished set from reps/seconds, load vs body weight, set type, rest time and the rest of the session time. Counted above resting so it does not double-count the daily target. Shown live in the session (total, per exercise, per set) and in the summary. Replaces the old "12 kcal per set" guess.
+- [x] **7. History by day.** One card per day (Today / Yesterday / date) with workouts, minutes, sets and kcal; tap to open the day's workouts.
+- [x] **8. Water.** Logging closes the sheet; the snackbar Undo still works.
+- [x] **9. Settings last.** Profile tabs: Progress, Recomp, Settings.
+- [x] **10. Eaten vs target.** "Eaten today" card on Today (protein, carbs, fat as `62 / 130 g`, bar, grams left or over) and the same caption under the Daily log rings.
+
+Tests: 258 passing (new: workout_calories_test 15, workout_flow_test 15, water_sheet_test).
+
+Notes:
+- Calorie numbers are estimates (wearables differ by 20% or more).
+- The cause of item 1 on the phone was inferred from the layout (no device logs); the fix and its test cover both keyboard-open cases.
+
+---
+
+# Round 13: Today layout, calories burned, water reminder times, haptics (2026-12-20, v1.0.7+8)
+
+- [x] **1. Today layout.** First row is Water, Active, Weight (equal height, fits 320 dp at 1.6x text). Below it a full-width **Calories** card: kcal left or over, eaten / target, and protein, carbs and fat eaten against their targets. The separate "Eaten today" card was removed from Today (the widget stays for reuse).
+- [x] **2. Burned calories chip.** The flame chip top right now shows total kcal burned today: walking (from steps and weight) plus finished workouts (`BurnedCalories`, pure, tested). Tap for the split. Workout history and summary already show kcal per workout and per day.
+- [x] **3. Water reminder times.** Settings > "Set reminder times": interval (30 min to 3 h), first reminder hour and last hour, at least a 2 h window. Saved at once and rescheduled. Slots are now anchored to the first hour, run today and tomorrow (up to 12), and tomorrow's still go out once today's goal is met. Evening-summary text shows the real time.
+- [x] **4. Haptics.** One `Haptics` helper (guarded, never throws) used by every existing and new call: water, food log, start session / Start workout, set done, finish, save exercise, save profile, weight. Settings > "Haptic feedback" switch (default on, stored).
+- [x] Accessibility: the burned chip has a 48 px tap target.
+
+Tests: 274 passing (new: round13_test 16).
+
+Notes:
+- Walking kcal uses 0.04 kcal per step scaled by body weight; workout kcal is net of resting burn. Both are estimates.
+- Reminders still need the app opened now and then (Android may drop scheduled alerts after a reboot until the app starts).
+
+## Round 13b: Today intake design (v1.0.8+9)
+
+- [x] The intake card moved **above** Water / Active / Weight and is now four equal rings (Calories, Protein, Carbs, Fat): target on top ("of 104 g"), eaten inside the ring, "left" or "over" below, and kcal left in the header. Ring colour turns to the warning colour when over.
+- [x] Water and Weight tiles got a second line (water goal, goal weight) so the three tiles line up with Active.
+- [x] Small phones and large text: captions shrink inside a fixed-height line, so the rings stay level. Test added: four rings same size and same top.
+- [x] (v1.0.9+10) No box around the four rings; rings 5% smaller so the gaps between them are wider; "kcal left" right-aligned in the header.
+- [x] (preview, not yet built) Calories is now one straight bar across the width (kcal left in the header, "885 eaten" and "of 2,483 kcal" under the bar); Protein, Carbs and Fat are three equal rings below it.
+- [x] (preview) Units (ml, min, kg) now sit right next to the number in the Water / Active / Weight tiles; 'est.' moved next to the distance.
+- [x] (preview) Over-goal state (calories bar, rings, macro lines) uses the theme's red (colorScheme.error) instead of the yellow/orange warning colour.
+- [x] Palette review: 10 alternatives previewed, owner kept the current Ember palette (no colour change). v1.0.10+11 packages the calories bar + three rings, inline units and red over-goal.
+- [x] Clean-up (v1.0.10): removed the unused old 'Eaten today' card and helpers, the replaced reminder check and its test, old APKs and scratch previews. 272 tests.
+
+## Round 14: Today rings, Nutrition, Guide, alerts (v1.0.11+12)
+
+- [x] **1. Alert sound and vibration.** Water reminders play a water-drop sound with a double tap vibration; the move (idle) alert plays a three-note chime with a long-short-long vibration. Both channels are high importance (heads-up). Android freezes a channel's sound when it is created, so the channels are new (`fitone_water_v2`, `fitone_idle_v2`) and the old silent ones are deleted at start. Sounds are `res/raw/water_drop.wav` and `move_chime.wav`, kept from resource shrinking by `res/raw/keep.xml`. iOS keeps the default sound (a custom one needs the file added to the Xcode project).
+- [x] **2. Today rings.** Protein, Carbs and Fat rings are gone from Today. Below the calories bar, Water, Active and Weight are now three equal rings (value and unit inside, goal on top, one line under). Weight ring = progress from first weigh-in to goal weight. Water has a "+ 250 ml" quick-add button under its ring (48 dp touch area).
+- [x] **3 and 5. Nutrition.** The "N g protein to go" card moved from Today to the bottom of Nutrition > Daily log (shared `ProteinToGoCard`). The old "Protein goal ... / Why this number / Close the gap" block at the top is removed, and the calories and macro section lost its box.
+- [x] **4. Meal-aware Add food.** The button shows "Log breakfast / lunch / dinner / snacks" under "Add food", from the time of day (`MealSlot.forHour`).
+- [x] **6.** Removed the "Edit your details" row from Settings; the pencil next to the name is the one way in.
+- [x] **7. Guide tab.** Profile has a fourth tab, Guide: how to use Today, Nutrition, Workouts and Profile, what every setting does, and the Learn & guides entry (moved here from Settings).
+- [x] **8. Daily summary.** Today has a Today / Daily summary switch. The summary lists steps, distance, active time, calories eaten, burned (walking and workouts), net, meals, protein, carbs, fat, water, today's workouts and latest weight.
+- [x] **9. Optimise.** Accelerometer movement now updates state at most every 10 s (it used to rebuild Today on every sensor sample while walking). Idle detection works in whole minutes, so nothing is lost. Not done on purpose: R8 minify/resource shrinking (can break notification plugin reflection, cannot be tested without a device).
+
+Tests: 283 passing (new: round14_test 12; round13 tests for the old tiles replaced).
+
+## Round 14b: summary section, bigger Nutrition rings, folding meals (v1.0.12+13)
+
+- [x] Nutrition macro rings are the same size and layout as the Today rings (shared `StatRing`, new `MacroRingsRow`): name and "of 130 g" on top, grams inside, "left / over / Goal met" below.
+- [x] The Today / Daily summary switch at the top is gone. Daily summary is now one card under the rings on Today. It opens a screen with a day picker (today and the six days before it, one week) and the same sections for the chosen day. Past days come from saved food, water, steps and workouts; nothing is deleted, so a week of history is always there. Pure logic in `DaySummary` (unit tested).
+- [x] Nutrition order: calories, rings, "N g protein to go" card, meals, then the "Complete protein today" card last.
+- [x] Meals fold: each meal with food is one line (name, item count, kcal, arrow). Tap to show the foods, tap again to hide. Swipe to delete still works inside. Folded by default. Meals with no food keep the "Add food" button.
+
+Tests: 294 passing.
+
+## Round 15: theme by time, alarm alerts, workout polish, wider food search (v1.0.13+14)
+
+- [x] Dark/light can switch by time of day (Settings > Switch by time of day, Dark from / Light from). Pure `ThemeSchedule` with tests.
+- [x] Alarm-style water and move alerts (alarm volume, repeat until tapped, exact timing where allowed), with an on/off switch and a "Test the alert" row.
+- [x] Workouts: This week shows only today, with an expand/collapse button.
+- [x] App-bar "Start workout" removed; round 56 dp Start button at the bottom right, like the + on Today.
+- [x] Set card rebuilt: captions above kg/reps steppers, stacks on narrow phones; no overflow at 320 dp with 1.3x text (timer row, exercise header, Sets header, This week header fixed too).
+- [x] New exercises start with one set; Add set adds more.
+- [x] Name fields (workout, routine, exercise, day label, profile name) open a pop-up with Done, so no caret is left blinking.
+- [x] Body-part chips plus search wherever an exercise is chosen (picker, routine builder).
+- [x] kg/reps fields close the keyboard on Done or a tap outside; tapping empty space anywhere ends typing.
+- [x] Weight ring on Today: losing weight starts full and empties toward the goal; gaining starts empty and fills.
+- [x] Food search: 67 new dishes and drinks (mandi, kuzhimandi, alfaham, shawarma, avil milk, Sharjah shake, falooda, juices, biryanis, kothu parotta...). Online search adds the Open Food Facts text index and retries with other spellings and English names; results are de-duplicated.
+- Not changed: onboarding name and custom-food name are still plain fields; "Save as routine" keeps its own dialog field. USDA search still needs a build-time key.
+
+## Round 16: watch/band data, Bluetooth sensors, meal builder, USDA key (v1.0.14+15)
+
+- [x] Health Connect / Apple Health: read-only heart rate, resting heart rate, sleep and distance added (manifest `READ_HEART_RATE`, `READ_RESTING_HEART_RATE`, `READ_SLEEP`, `READ_DISTANCE`; also the missing `READ_EXERCISE` that workout reads already needed). Platform-correct types (iOS distance = walking/running, sleep session Android only).
+- [x] `HealthVitalsSnapshot` (all nullable, impossible values dropped), stored per day, synced on launch/resume with the step sync when Health is granted. Shown on Today (Active ring sheet) and Progress with an honest empty state.
+- [x] Bluetooth: `flutter_blue_plus`, Android 12+ scan/connect (neverForLocation) and Android 11- legacy permissions, iOS `NSBluetoothAlwaysUsageDescription`.
+- [x] Pure parsers for Heart Rate Measurement 0x2A37 (uint8/uint16, contact, energy, RR) and Weight Measurement 0x2A9D (kg/lb, timestamp, user, BMI/height, unsuccessful), plus HR zones and stats; unit-tested.
+- [x] `BleGateway` interface (real / unavailable / test fake), `bleDevicesProvider` with scan, connect timeouts, drop detection, last-device reconnect and forget.
+- [x] Settings > Connected devices sheet; live pulsing BPM + zone pill in the workout; average/peak heart rate saved on the session and shown in the summary; live scale reading with one-tap save in Log weight.
+- [x] Meal & diet builder: Manglish search over the whole catalog, category chips, badges, add many foods, servings 0.5x-8x, oil level, running totals and protein status, Log to today or Save as diet meal. `SavedMealPlan` / `DietMealItem` in Hive, `dietPlansProvider` (save, delete, one-tap log).
+- [x] My diet meals section on the Daily log (Log / Edit / Delete with undo); "Build meal / add multiple" on every meal card.
+- [x] USDA: key can be typed in Settings (checked against USDA on save), else the build-time key; search moved to POST so mixed dishes (FNDDS) are included.
+- [x] Progress chart card headers wrap instead of overflowing.
+- Not verifiable here: real Health Connect / HealthKit data and real Bluetooth devices need a phone; USDA could not be called without a key.
+- [x] Settings switches: "Watch and band data" (off stops reading and hides sleep/heart rate) and "Bluetooth devices" (off disconnects, blocks scanning, hides the devices tile, heart rate pill and scale reading).
+- [x] Your diet: "Does it fit my diet?" search over every food, with a Fits / Sometimes / Not for your diet verdict and plain reasons (pattern, avoided foods, fried/sweet, diabetes/heart/blood pressure notes, portion size), good points, and Add to a diet meal for planner foods. Pure `DietCompatibility` with tests.
+- [x] My diet meals moved under the meal log; shows the newest one, the rest fold behind an arrow ("Show N more").
+- [x] Build fix: flutter_blue_plus 1.x compiled against Android 33; its compileSdk is raised to 36 in android/build.gradle.kts.
+
+## Round 16b: USDA key protection (v1.0.15+16)
+
+- [x] The key is not built into the APK. It is typed once in Settings and stored encrypted with `flutter_secure_storage` (Android Keystore AES-GCM / iOS Keychain), not in the Hive database; a plain-text key from v1.0.14 is moved and deleted on first launch.
+- [x] Settings shows only the last 4 characters; the field is obscured and never pre-filled; an empty Save keeps the key, only "Remove key" removes it.
+- [x] Sent only to api.nal.usda.gov over HTTPS in the `X-Api-Key` header (not the URL); excluded from Export data and from Android cloud backup / device transfer (backup_rules.xml, data_extraction_rules.xml).
+- Note: USDA FoodData Central returned "400 Bad Request" for every request on 2026-12-20 (the key itself is accepted by api.data.gov); the app treats that as "no USDA results".
+
+## Round 17: reliable reminders, simpler settings, Health Connect check, strength list (v1.0.16+17)
+
+- [x] Reminders were unreliable: inexact scheduling (Android can delay hours), only 12 water slots scheduled ahead, tz.local left at UTC (daily/weekly repeats at the wrong hour), and no battery exemption. Now: exact-while-idle with inexact fallback, 40 water slots (3 days), phone time zone set, rescheduling debounced and no longer triggered by every step.
+- [x] Reminders are normal notifications with the phone's default sound (channels v3; custom sounds, alarm style and "Test the alert" removed; old channels deleted).
+- [x] One-time "Let reminders reach you" sheet after install/update: notifications, on-time reminders (exact alarms), no battery limits, physical activity, Health Connect; also in Settings > Reminders not arriving?
+- [x] Daily summary (was "Evening summary"): 10 PM, repeating daily.
+- [x] Settings regrouped: Display, Goals, Reminders, Watch and devices, data. "Health Connect and Apple Health" and "Watch and band data" merged into one Health Connect switch (off stops every Health read), with Sync now and "What Health Connect shares".
+- [x] Health Connect check: per type, records in the last 2 days, latest value/time and source app; heart rate now reads raw readings (latest with time, average, range, count, source) instead of a single day average, so one stale value is visible as such.
+- [x] Quick add: Log food opens Food search with the keyboard up; Start workout opens the Start choices at once.
+- [x] Every message bar has a close (X) button (theme-wide).
+- [x] Exercises: "Strength training" chip lists gym and home strength exercises (no jumps or sprints), grouped by body part with counts.
+
+## Round 17b: built-in USDA key (v1.0.17+18)
+
+- [x] `tool/package_apk.sh` builds the USDA key in with `--dart-define=USDA_API_KEY`, read from `$USDA_API_KEY` or `~/.config/fitone/usda_api_key` (outside the project, mode 600), so the key never sits in the source. A key typed in Settings still overrides it; the dialog says "built in" and shows no Remove for the built-in key.
+- Note: a built-in key can be extracted from the APK by a determined person. It only gives read access to public USDA food data; if abused, get a new key, put it in that file and rebuild.
+
+## Round 18: heart rate graph, 5-minute Health refresh (v1.0.18+19)
+
+- [x] Health is re-read every 5 minutes while the app is open (timer stops in the background, restarts on resume), plus on launch, resume and Sync.
+- [x] Heart rate graph for today (5-minute averages, gaps over 30 min break the line) on Today (Active sheet) and Progress; the series is stored with the day's vitals.
+- [x] When the newest reading is 15+ minutes older than the sync, the panel says the watch app has not sent newer readings to Health yet (Health Connect only has what the watch app writes; Noise writes in batches).
+
+## Round 19: goal pace fix, step double counting, welcome screen, Ask Fit One (v1.0.19+20)
+
+- [x] Gain muscle showed weight-loss paces ("max 25% cut") and allowed +650 kcal/day. Paces are now goal-specific (`GoalPace.optionsFor/labelFor/kcalFor/fitFor`): lose -0.25/-0.5/faster (capped at 25% of TDEE), gain +0.25/+0.5 only (surplus capped at 500 even for old saved data). Weeks-to-goal uses the same numbers. Changing the goal in Edit profile also moves the Recomp goal (lose = cut, gain = lean bulk, maintain clears it).
+- [x] Steps were phone + watch: the pedometer baseline continued from the displayed total (which included Health steps). Phone, Health and manual counts are now separate (`StepSources`): shown = max(phone + manual, best single Health app), with the source named; Health uses the single app with the most steps (Fit One's own records ignored) so two apps logging the same walk are not added. New baseline key; older saves are migrated.
+- [x] Full-screen welcome page on first open (logo, what the app does, Get started); setup steps now count 1 to 5. The page view is keyed so the header appearing does not reset it.
+- [x] Ask Fit One: robot button at the top left of Today opens an on-device assistant (rule-based, no internet) that answers from today's data: summary, calories, protein, carbs, fat, what is short or over, steps to go, water, heart rate (latest/highest/lowest/resting), sleep, workouts, weight, fattiest and biggest meal, and food suggestions that fit what is left.
+
+- [x] v1.0.20: Ask Fit One button moved to the top right, above the burned-calories chip; the greeting has the full width again.
+
+- [x] v1.0.21: main step count is the phone's live sensor (plus manual steps); watch steps from Health are shown beside it in Steps and movement (with app name and sync time), never added. Only a phone without a step sensor falls back to the watch count. Health source name is saved with the day.
+
+- [x] v1.0.22: main steps = watch steps at the last Health check + phone steps since that check (live, reset at every check, phone total wins if higher). Fixes 0 steps when the phone sensor starts counting late. Labels say "checked" (when Fit One read Health) vs "measured" (when the watch took the reading). Heart rate graph no longer draws the last hour label twice.
