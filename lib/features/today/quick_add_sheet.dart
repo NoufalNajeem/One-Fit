@@ -11,6 +11,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/unit_converter.dart';
 import 'water_sheet.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 /// Quick-add action sheet opened from the Today / Nutrition FloatingActionButton.
 class QuickAddSheet extends ConsumerWidget {
@@ -265,9 +266,9 @@ class _WeightLogSheetState extends ConsumerState<WeightLogSheet> {
                       .logWeight(weightKg: _weightKg, dateKey: key);
                   if (!context.mounted) return;
                   Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Weight logged')),
-                  );
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(fitSnackBar(content: Text('Weight logged')));
                 },
                 child: const Text('Log weight'),
               ),
@@ -332,7 +333,9 @@ class _ScaleReadingCard extends ConsumerWidget {
                     if (!context.mounted) return;
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Saved $value from your scale')),
+                      fitSnackBar(
+                        content: Text('Saved $value from your scale'),
+                      ),
                     );
                   },
                   child: const Text('Save'),

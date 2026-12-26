@@ -18,6 +18,8 @@ Modes:
   default       curated quotas per muscle (the first import)
   --all         import every usable exercise (no quotas; skips strongman)
   --no-images   do not download pictures (entries are kept, imageAssetPaths = [])
+
+Saves JPEGs: run tool/convert_exercise_images.py afterwards.
 """
 import concurrent.futures as cf
 import io

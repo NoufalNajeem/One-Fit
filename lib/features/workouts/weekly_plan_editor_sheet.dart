@@ -1,3 +1,4 @@
+import '../../core/utils/exercise_search.dart';
 import '../../core/widgets/name_field.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,8 @@ import '../../core/providers/fit_providers.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/workout_analytics.dart';
+import 'custom_split_page.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 Future<void> showStarterSplitPickerSheet(
   BuildContext context,
@@ -24,7 +27,7 @@ Future<void> showStarterSplitPickerSheet(
       final text = sheetCtx.text;
       final fit = sheetCtx.fit;
       return SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -37,6 +40,44 @@ Future<void> showStarterSplitPickerSheet(
                 style: text.bodyMedium,
               ),
               const SizedBox(height: Gap.md),
+              // Your own split: a focus for each day.
+              Padding(
+                padding: const EdgeInsets.only(bottom: Gap.xs),
+                child: Card(
+                  color: fit.accentText.withValues(alpha: 0.10),
+                  child: ListTile(
+                    contentPadding: Insets.card,
+                    leading: Icon(
+                      LucideIcons.slidersHorizontal,
+                      color: fit.accentText,
+                    ),
+                    title: Text(
+                      'Build your own split',
+                      style: text.titleMedium,
+                    ),
+                    subtitle: Text(
+                      'Pick what you train on each day of the week',
+                      style: text.bodyMedium,
+                    ),
+                    trailing: FilledButton(
+                      onPressed: () async {
+                        Navigator.pop(sheetCtx);
+                        final saved = await showCustomSplitPage(context);
+                        if (saved == true && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            fitSnackBar(
+                              content: Text(
+                                'Custom split saved. Tap a day to change its exercises.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      child: const Text('Create'),
+                    ),
+                  ),
+                ),
+              ),
               ...splits.map(
                 (split) => Padding(
                   padding: const EdgeInsets.only(bottom: Gap.xs),
@@ -57,7 +98,7 @@ Future<void> showStarterSplitPickerSheet(
                           if (sheetCtx.mounted) Navigator.pop(sheetCtx);
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
+                              fitSnackBar(
                                 content: Text('Applied ${split.name} split'),
                               ),
                             );
@@ -170,139 +211,154 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
       showDragHandle: true,
       builder: (sheetCtx) {
         return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final q = search.trim().toLowerCase();
-            final filtered = available.where((e) {
-              if (muscleFilter != null && e.muscleGroup != muscleFilter) {
-                return false;
-              }
-              if (q.isNotEmpty) {
-                return e.name.toLowerCase().contains(q) ||
-                    e.muscleGroup.label.toLowerCase().contains(q);
-              }
-              return true;
-            }).toList();
+          builder: (ctx, setSheetState) => Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: Builder(
+              builder: (ctx) {
+                final filtered = ExerciseSearch.filter(
+                  available
+                      .where(
+                        (e) =>
+                            muscleFilter == null ||
+                            e.muscleGroup == muscleFilter,
+                      )
+                      .toList(),
+                  search,
+                );
 
-            return DraggableScrollableSheet(
-              expand: false,
-              initialChildSize: 0.85,
-              maxChildSize: 0.95,
-              builder: (_, scrollCtrl) => Padding(
-                padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Add exercises', style: ctx.text.headlineMedium),
-                    const SizedBox(height: Gap.xs),
-                    TextField(
-                      decoration: const InputDecoration(
-                        hintText: 'Search by name or muscle...',
-                        prefixIcon: Icon(LucideIcons.search),
-                      ),
-                      onChanged: (v) => setSheetState(() => search = v),
+                return DraggableScrollableSheet(
+                  expand: false,
+                  initialChildSize: 0.85,
+                  maxChildSize: 0.95,
+                  builder: (_, scrollCtrl) => Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Gap.lg,
+                      0,
+                      Gap.lg,
+                      Gap.lg,
                     ),
-                    const SizedBox(height: Gap.xs),
-                    SizedBox(
-                      height: 40,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          ChoiceChip(
-                            label: const Text('All'),
-                            selected: muscleFilter == null,
-                            onSelected: (_) =>
-                                setSheetState(() => muscleFilter = null),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Add exercises', style: ctx.text.headlineMedium),
+                        const SizedBox(height: Gap.xs),
+                        TextField(
+                          decoration: const InputDecoration(
+                            hintText: 'Search by name or muscle...',
+                            prefixIcon: Icon(LucideIcons.search),
                           ),
-                          const SizedBox(width: Gap.xs),
-                          ...MuscleGroup.values.map(
-                            (m) => Padding(
-                              padding: const EdgeInsets.only(right: Gap.xs),
-                              child: ChoiceChip(
-                                label: Text(m.label),
-                                selected: muscleFilter == m,
-                                onSelected: (_) => setSheetState(
-                                  () => muscleFilter = muscleFilter == m
-                                      ? null
-                                      : m,
+                          onChanged: (v) => setSheetState(() => search = v),
+                        ),
+                        const SizedBox(height: Gap.xs),
+                        SizedBox(
+                          height: 40,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              ChoiceChip(
+                                label: const Text('All'),
+                                selected: muscleFilter == null,
+                                onSelected: (_) =>
+                                    setSheetState(() => muscleFilter = null),
+                              ),
+                              const SizedBox(width: Gap.xs),
+                              ...MuscleGroup.values.map(
+                                (m) => Padding(
+                                  padding: const EdgeInsets.only(right: Gap.xs),
+                                  child: ChoiceChip(
+                                    label: Text(m.label),
+                                    selected: muscleFilter == m,
+                                    onSelected: (_) => setSheetState(
+                                      () => muscleFilter = muscleFilter == m
+                                          ? null
+                                          : m,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: Gap.xs),
-                    Expanded(
-                      child: ListView.builder(
-                        controller: scrollCtrl,
-                        itemCount: filtered.length,
-                        itemBuilder: (_, i) {
-                          final ex = filtered[i];
-                          final checked = selected.contains(ex.id);
-                          return CheckboxListTile(
-                            value: checked,
-                            title: Text(ex.name),
-                            subtitle: Text(
-                              '${ex.muscleGroup.label} · ${ex.defaultSets}x${ex.defaultReps}',
-                            ),
-                            onChanged: (v) {
-                              setSheetState(() {
-                                if (v == true) {
-                                  selected.add(ex.id);
-                                } else {
-                                  selected.remove(ex.id);
-                                }
-                              });
+                        ),
+                        const SizedBox(height: Gap.xs),
+                        Expanded(
+                          child: ListView.builder(
+                            controller: scrollCtrl,
+                            itemCount: filtered.length,
+                            itemBuilder: (_, i) {
+                              final ex = filtered[i];
+                              final checked = selected.contains(ex.id);
+                              return CheckboxListTile(
+                                value: checked,
+                                title: Text(ex.name),
+                                subtitle: Text(
+                                  '${ex.muscleGroup.label} · ${ex.defaultSets}x${ex.defaultReps}',
+                                ),
+                                onChanged: (v) {
+                                  setSheetState(() {
+                                    if (v == true) {
+                                      selected.add(ex.id);
+                                    } else {
+                                      selected.remove(ex.id);
+                                    }
+                                  });
+                                },
+                              );
                             },
-                          );
-                        },
-                      ),
+                          ),
+                        ),
+                        const SizedBox(height: Gap.sm),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: () {
+                              setState(() {
+                                _planned = _planned
+                                    .where(
+                                      (p) => selected.contains(p.exerciseId),
+                                    )
+                                    .toList();
+                                for (final id in selected) {
+                                  if (!_planned.any(
+                                    (p) => p.exerciseId == id,
+                                  )) {
+                                    final ex = _byId[id];
+                                    final minR =
+                                        int.tryParse(
+                                          RegExp(r'\d+')
+                                                  .firstMatch(
+                                                    ex?.defaultReps ?? '8',
+                                                  )
+                                                  ?.group(0) ??
+                                              '8',
+                                        ) ??
+                                        8;
+                                    _planned.add(
+                                      PlannedExercise(
+                                        exerciseId: id,
+                                        targetSets: ex?.defaultSets ?? 3,
+                                        targetRepsMin: minR,
+                                        targetRepsMax: minR + 2,
+                                        restSeconds: ex?.restSeconds ?? 90,
+                                      ),
+                                    );
+                                  }
+                                }
+                                if (_planned.isNotEmpty) _isRestDay = false;
+                              });
+                              Navigator.pop(sheetCtx);
+                            },
+                            child: Text('Done (${selected.length} selected)'),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: Gap.sm),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: () {
-                          setState(() {
-                            _planned = _planned
-                                .where((p) => selected.contains(p.exerciseId))
-                                .toList();
-                            for (final id in selected) {
-                              if (!_planned.any((p) => p.exerciseId == id)) {
-                                final ex = _byId[id];
-                                final minR =
-                                    int.tryParse(
-                                      RegExp(r'\d+')
-                                              .firstMatch(
-                                                ex?.defaultReps ?? '8',
-                                              )
-                                              ?.group(0) ??
-                                          '8',
-                                    ) ??
-                                    8;
-                                _planned.add(
-                                  PlannedExercise(
-                                    exerciseId: id,
-                                    targetSets: ex?.defaultSets ?? 3,
-                                    targetRepsMin: minR,
-                                    targetRepsMax: minR + 2,
-                                    restSeconds: ex?.restSeconds ?? 90,
-                                  ),
-                                );
-                              }
-                            }
-                            if (_planned.isNotEmpty) _isRestDay = false;
-                          });
-                          Navigator.pop(sheetCtx);
-                        },
-                        child: Text('Done (${selected.length} selected)'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
+                  ),
+                );
+              },
+            ),
+          ),
         );
       },
     );
@@ -364,7 +420,7 @@ class _DayPlanEditorScreenState extends ConsumerState<_DayPlanEditorScreen> {
         );
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        fitSnackBar(
           content: Text(
             'Duplicated to ${WorkoutAnalytics.weekdayNames[targetWd - 1]}',
           ),

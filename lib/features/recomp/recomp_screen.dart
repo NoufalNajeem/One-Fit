@@ -16,6 +16,7 @@ import '../../core/utils/workout_analytics.dart';
 import 'body_measurement_sheet.dart';
 import 'progress_photos_screen.dart';
 import '../../core/services/notification_service.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 /// Body recomposition tab: lose fat while keeping or building muscle.
 /// Combines a starting-point assessment (South Asian cut-offs), targets that
@@ -239,7 +240,7 @@ class _GoalSelector extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          const SnackBar(
+          fitSnackBar(
             content: Text('Goal cleared. Targets are back to maintenance.'),
           ),
         );
@@ -253,7 +254,7 @@ class _GoalSelector extends ConsumerWidget {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
-        SnackBar(
+        fitSnackBar(
           content: Text(
             'Plan updated: ${fmt.format(plan.targetCalories.round())} kcal, '
             '${plan.proteinGrams.round()} g protein a day',
@@ -564,7 +565,7 @@ class _TrainingCard extends ConsumerWidget {
                 ScaffoldMessenger.of(context)
                   ..clearSnackBars()
                   ..showSnackBar(
-                    SnackBar(
+                    fitSnackBar(
                       content: Text(
                         '${template.name} added to your weekly plan',
                       ),

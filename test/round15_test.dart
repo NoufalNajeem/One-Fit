@@ -313,8 +313,10 @@ void main() {
     });
   });
 
-  group('Name pop-up', () {
-    Future<TextEditingController> open(WidgetTester tester) async {
+  group('Name fields', () {
+    testWidgets('type right in the field; Done closes the keyboard', (
+      tester,
+    ) async {
       final c = TextEditingController(text: 'Chest day');
       String? changed;
       await tester.pumpWidget(
@@ -328,47 +330,19 @@ void main() {
           ),
         ),
       );
-      addTearDown(() => expect(changed == null || changed!.isNotEmpty, isTrue));
-      return c;
-    }
-
-    testWidgets('tapping opens a pop-up, Done saves, no caret is left behind', (
-      tester,
-    ) async {
-      final c = await open(tester);
-      expect(
-        find.byType(TextField),
-        findsNothing,
-        reason: 'field itself is not editable',
-      );
-      await tester.tap(find.byType(NameField));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
-      await tester.enterText(find.byType(TextField), '  Leg day ');
-      await tester.tap(find.widgetWithText(FilledButton, 'Done'));
-      await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
-      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      expect(find.byType(AlertDialog), findsNothing, reason: 'no pop-up');
+      await tester.enterText(find.byType(TextField), 'Leg day');
       expect(c.text, 'Leg day');
-      expect(find.text('Leg day'), findsOneWidget);
-    });
-
-    testWidgets('Cancel and the keyboard Done key behave', (tester) async {
-      final c = await open(tester);
-      await tester.tap(find.byType(NameField));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Ignored');
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(c.text, 'Chest day');
-
-      await tester.tap(find.byType(NameField));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Pull day');
+      expect(changed, 'Leg day');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(c.text, 'Pull day');
+      await tester.pump();
+      expect(
+        FocusManager.instance.primaryFocus?.context?.widget is EditableText,
+        isFalse,
+      );
     });
   });
 }

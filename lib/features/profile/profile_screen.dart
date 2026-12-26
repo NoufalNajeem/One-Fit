@@ -4,7 +4,13 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/tab_request_listener.dart';
+import '../../core/models/diet_models.dart';
+import '../nutrition/food_type_dialog.dart';
+import '../../core/utils/coach_hello.dart';
 import '../../core/models/fitness_models.dart';
+import '../../core/providers/cloud_provider.dart';
+import '../../core/services/cloud_config.dart';
 import '../../core/providers/fit_providers.dart';
 import '../../core/storage/fit_storage.dart';
 import '../../core/theme/app_spacing.dart';
@@ -20,6 +26,9 @@ import '../progress/progress_screen.dart';
 import 'guide_tab.dart';
 import 'settings_cards.dart';
 import '../../core/utils/haptics.dart';
+import '../coach/coach_sheet.dart';
+import '../../core/widgets/undo_snack_bar.dart';
+import '../tour/app_tour.dart';
 
 /// Opens the screen where name, body details, activity and goal can change.
 Future<void> openEditProfile(BuildContext context) => Navigator.of(context)
@@ -45,6 +54,7 @@ class ProfileScreen extends ConsumerWidget {
     final profile = ref.watch(userProfileProvider);
 
     final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+    final signedIn = ref.watch(cloudProvider.select((c) => c.signedIn));
     final schedule = ref.watch(themeScheduleProvider);
 
     Future<void> updateProfile(UserProfile next) async {
@@ -53,220 +63,276 @@ class ProfileScreen extends ConsumerWidget {
 
     return DefaultTabController(
       length: 4,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Profile')),
-        body: Column(
-          children: [
-            const _ProfileHeader(),
-            const TabBar(
-              tabs: [
-                Tab(text: 'Progress'),
-                Tab(text: 'Recomp'),
-                Tab(text: 'Settings'),
-                Tab(text: 'Guide'),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  const ProgressScreen(embedded: true),
-                  const RecompScreen(),
-                  ListView(
-                    padding: const EdgeInsets.fromLTRB(
-                      Gap.lg,
-                      Gap.sm,
-                      Gap.lg,
-                      Gap.huge + Gap.xl,
-                    ),
-                    children: [
-                      Card(
-                        child: Padding(
-                          padding: Insets.card,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Display and units',
-                                style: text.titleMedium,
-                              ),
-                              const SizedBox(height: Gap.sm),
-                              SegmentedButton<UnitSystem>(
-                                segments: const [
-                                  ButtonSegment(
-                                    value: UnitSystem.metric,
-                                    label: Text('Metric'),
+      child: TabRequestListener(
+        tab: 3,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Profile'),
+            actions: const [
+              CoachButton(page: CoachPage.profile),
+              SizedBox(width: Gap.sm),
+            ],
+          ),
+          body: Column(
+            children: [
+              const _ProfileHeader(),
+              const TabBar(
+                tabs: [
+                  TourTarget(
+                    id: 'profile_progress',
+                    child: Tab(text: 'Progress'),
+                  ),
+                  TourTarget(
+                    id: 'profile_recomp',
+                    child: Tab(text: 'Recomp'),
+                  ),
+                  TourTarget(
+                    id: 'profile_settings',
+                    child: Tab(text: 'Settings'),
+                  ),
+                  TourTarget(
+                    id: 'profile_guide',
+                    child: Tab(text: 'Guide'),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    const ProgressScreen(embedded: true),
+                    const RecompScreen(),
+                    ListView(
+                      padding: const EdgeInsets.fromLTRB(
+                        Gap.lg,
+                        Gap.sm,
+                        Gap.lg,
+                        Gap.huge + Gap.xl,
+                      ),
+                      children: [
+                        Card(
+                          child: Padding(
+                            padding: Insets.card,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Display and units',
+                                  style: text.titleMedium,
+                                ),
+                                const SizedBox(height: Gap.sm),
+                                SegmentedButton<UnitSystem>(
+                                  segments: const [
+                                    ButtonSegment(
+                                      value: UnitSystem.metric,
+                                      label: Text('Metric'),
+                                    ),
+                                    ButtonSegment(
+                                      value: UnitSystem.imperial,
+                                      label: Text('Imperial'),
+                                    ),
+                                  ],
+                                  selected: {profile.unitSystem},
+                                  onSelectionChanged: (s) => ref
+                                      .read(userProfileProvider.notifier)
+                                      .updateProfile(
+                                        profile.copyWith(unitSystem: s.first),
+                                      ),
+                                ),
+                                const SizedBox(height: Gap.sm),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  secondary: Icon(
+                                    isDark ? LucideIcons.moon : LucideIcons.sun,
+                                    color: fit.accentText,
                                   ),
-                                  ButtonSegment(
-                                    value: UnitSystem.imperial,
-                                    label: Text('Imperial'),
+                                  title: const Text('Dark theme'),
+                                  subtitle: schedule.enabled
+                                      ? const Text(
+                                          'Set by the time of day below',
+                                        )
+                                      : null,
+                                  value: isDark,
+                                  onChanged: schedule.enabled
+                                      ? null
+                                      : (v) => ref
+                                            .read(themeModeProvider.notifier)
+                                            .setDarkMode(v),
+                                ),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  secondary: Icon(
+                                    LucideIcons.clock,
+                                    color: fit.accentText,
+                                  ),
+                                  title: const Text('Switch by time of day'),
+                                  subtitle: Text(
+                                    schedule.enabled
+                                        ? 'Dark from ${WaterReminders.formatHour(schedule.darkFromHour)}, light from ${WaterReminders.formatHour(schedule.lightFromHour)}'
+                                        : 'Dark at night, light in the day',
+                                  ),
+                                  value: schedule.enabled,
+                                  onChanged: (v) => ref
+                                      .read(themeScheduleProvider.notifier)
+                                      .set(schedule.copyWith(enabled: v)),
+                                ),
+                                if (schedule.enabled) ...[
+                                  HourStepper(
+                                    label: 'Dark from',
+                                    hour: schedule.darkFromHour,
+                                    color: fit.accentText,
+                                    canDecrease: true,
+                                    canIncrease: true,
+                                    onChanged: (h) => ref
+                                        .read(themeScheduleProvider.notifier)
+                                        .set(
+                                          schedule.copyWith(
+                                            darkFromHour: _otherHour(
+                                              h,
+                                              schedule.lightFromHour,
+                                              h - schedule.darkFromHour,
+                                            ),
+                                          ),
+                                        ),
+                                  ),
+                                  const SizedBox(height: Gap.xs),
+                                  HourStepper(
+                                    label: 'Light from',
+                                    hour: schedule.lightFromHour,
+                                    color: fit.accentText,
+                                    canDecrease: true,
+                                    canIncrease: true,
+                                    onChanged: (h) => ref
+                                        .read(themeScheduleProvider.notifier)
+                                        .set(
+                                          schedule.copyWith(
+                                            lightFromHour: _otherHour(
+                                              h,
+                                              schedule.darkFromHour,
+                                              h - schedule.lightFromHour,
+                                            ),
+                                          ),
+                                        ),
                                   ),
                                 ],
-                                selected: {profile.unitSystem},
-                                onSelectionChanged: (s) => ref
-                                    .read(userProfileProvider.notifier)
-                                    .updateProfile(
-                                      profile.copyWith(unitSystem: s.first),
-                                    ),
-                              ),
-                              const SizedBox(height: Gap.sm),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                secondary: Icon(
-                                  isDark ? LucideIcons.moon : LucideIcons.sun,
-                                  color: fit.accentText,
-                                ),
-                                title: const Text('Dark theme'),
-                                subtitle: schedule.enabled
-                                    ? const Text('Set by the time of day below')
-                                    : null,
-                                value: isDark,
-                                onChanged: schedule.enabled
-                                    ? null
-                                    : (v) => ref
-                                          .read(themeModeProvider.notifier)
-                                          .setDarkMode(v),
-                              ),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                secondary: Icon(
-                                  LucideIcons.clock,
-                                  color: fit.accentText,
-                                ),
-                                title: const Text('Switch by time of day'),
-                                subtitle: Text(
-                                  schedule.enabled
-                                      ? 'Dark from ${WaterReminders.formatHour(schedule.darkFromHour)}, light from ${WaterReminders.formatHour(schedule.lightFromHour)}'
-                                      : 'Dark at night, light in the day',
-                                ),
-                                value: schedule.enabled,
-                                onChanged: (v) => ref
-                                    .read(themeScheduleProvider.notifier)
-                                    .set(schedule.copyWith(enabled: v)),
-                              ),
-                              if (schedule.enabled) ...[
-                                HourStepper(
-                                  label: 'Dark from',
-                                  hour: schedule.darkFromHour,
-                                  color: fit.accentText,
-                                  canDecrease: true,
-                                  canIncrease: true,
-                                  onChanged: (h) => ref
-                                      .read(themeScheduleProvider.notifier)
-                                      .set(
-                                        schedule.copyWith(
-                                          darkFromHour: _otherHour(
-                                            h,
-                                            schedule.lightFromHour,
-                                            h - schedule.darkFromHour,
-                                          ),
-                                        ),
-                                      ),
-                                ),
                                 const SizedBox(height: Gap.xs),
-                                HourStepper(
-                                  label: 'Light from',
-                                  hour: schedule.lightFromHour,
-                                  color: fit.accentText,
-                                  canDecrease: true,
-                                  canIncrease: true,
-                                  onChanged: (h) => ref
-                                      .read(themeScheduleProvider.notifier)
-                                      .set(
-                                        schedule.copyWith(
-                                          lightFromHour: _otherHour(
-                                            h,
-                                            schedule.darkFromHour,
-                                            h - schedule.lightFromHour,
-                                          ),
+                                Text('Food preference', style: text.labelSmall),
+                                const SizedBox(height: Gap.xs),
+                                Wrap(
+                                  spacing: Gap.xs,
+                                  runSpacing: Gap.xs,
+                                  children: CuisinePreference.values.map((c) {
+                                    return ChoiceChip(
+                                      label: Text(c.label),
+                                      selected: profile.cuisinePreference == c,
+                                      onSelected: (_) => updateProfile(
+                                        profile.copyWith(cuisinePreference: c),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                                const SizedBox(height: Gap.md),
+                                // Food search and Kai follow this.
+                                Text('Food type', style: text.labelSmall),
+                                const SizedBox(height: Gap.xs),
+                                Wrap(
+                                  spacing: Gap.xs,
+                                  runSpacing: Gap.xs,
+                                  children: [
+                                    for (final p in const [
+                                      DietPattern.veg,
+                                      DietPattern.egg,
+                                      DietPattern.nonveg,
+                                      DietPattern.vegan,
+                                    ])
+                                      ChoiceChip(
+                                        avatar: Icon(foodTypeIcon(p), size: 16),
+                                        label: Text(foodTypeShort(p)),
+                                        selected: profile.eats == p,
+                                        onSelected: (_) => updateProfile(
+                                          profile.copyWith(foodPattern: p),
                                         ),
                                       ),
+                                  ],
                                 ),
                               ],
-                              const SizedBox(height: Gap.xs),
-                              Text('Food preference', style: text.labelSmall),
-                              const SizedBox(height: Gap.xs),
-                              Wrap(
-                                spacing: Gap.xs,
-                                runSpacing: Gap.xs,
-                                children: CuisinePreference.values.map((c) {
-                                  return ChoiceChip(
-                                    label: Text(c.label),
-                                    selected: profile.cuisinePreference == c,
-                                    onSelected: (_) => updateProfile(
-                                      profile.copyWith(cuisinePreference: c),
-                                    ),
-                                  );
-                                }).toList(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: Gap.md),
+                        const AccountSettingsCard(),
+                        if (CloudConfig.isConfigured)
+                          const SizedBox(height: Gap.md),
+                        const GoalsSettingsCard(),
+                        const SizedBox(height: Gap.md),
+                        const RemindersSettingsCard(),
+                        const SizedBox(height: Gap.md),
+                        const ConnectionsSettingsCard(),
+                        const SizedBox(height: Gap.md),
+                        const CycleSettingsCard(),
+                        const SizedBox(height: Gap.md),
+                        Card(
+                          child: Column(
+                            children: [
+                              ListTile(
+                                leading: Icon(
+                                  LucideIcons.download,
+                                  color: fit.accentText,
+                                ),
+                                title: const Text('Export data (JSON)'),
+                                subtitle: const Text(
+                                  'View or copy all local Fit One records',
+                                ),
+                                trailing: const Icon(
+                                  LucideIcons.chevronRight,
+                                  size: 18,
+                                ),
+                                onTap: () => _showJsonExportDialog(context),
+                              ),
+                              const Divider(height: 1),
+                              ListTile(
+                                leading: Icon(
+                                  LucideIcons.trash2,
+                                  color: colors.error,
+                                ),
+                                title: Text(
+                                  'Delete all data',
+                                  style: TextStyle(color: colors.error),
+                                ),
+                                subtitle: Text(
+                                  signedIn
+                                      ? 'Clears this phone and your cloud backup, then restarts setup'
+                                      : 'Clear all logs and restart onboarding',
+                                ),
+                                onTap: () => _confirmDeleteAll(context, ref),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                      const SizedBox(height: Gap.md),
-                      const GoalsSettingsCard(),
-                      const SizedBox(height: Gap.md),
-                      const RemindersSettingsCard(),
-                      const SizedBox(height: Gap.md),
-                      const ConnectionsSettingsCard(),
-                      const SizedBox(height: Gap.md),
-                      Card(
-                        child: Column(
-                          children: [
-                            ListTile(
-                              leading: Icon(
-                                LucideIcons.download,
-                                color: fit.accentText,
-                              ),
-                              title: const Text('Export data (JSON)'),
-                              subtitle: const Text(
-                                'View or copy all local Fit One records',
-                              ),
-                              trailing: const Icon(
-                                LucideIcons.chevronRight,
-                                size: 18,
-                              ),
-                              onTap: () => _showJsonExportDialog(context),
-                            ),
-                            const Divider(height: 1),
-                            ListTile(
-                              leading: Icon(
-                                LucideIcons.trash2,
-                                color: colors.error,
-                              ),
-                              title: Text(
-                                'Delete all data',
-                                style: TextStyle(color: colors.error),
-                              ),
-                              subtitle: const Text(
-                                'Clear all logs and restart onboarding',
-                              ),
-                              onTap: () => _confirmDeleteAll(context, ref),
-                            ),
-                          ],
+                        const SizedBox(height: Gap.md),
+                        Container(
+                          padding: Insets.card,
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerHigh,
+                            borderRadius: Radii.cardBorder,
+                          ),
+                          child: Text(
+                            signedIn
+                                ? 'Fit One gives general wellness guidance, not medical advice. Your data is on this phone and backed up privately to your account.'
+                                : 'Fit One gives general wellness guidance, not medical advice. All data stays on this phone.',
+                            style: text.bodyMedium,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: Gap.md),
-                      Container(
-                        padding: Insets.card,
-                        decoration: BoxDecoration(
-                          color: colors.surfaceContainerHigh,
-                          borderRadius: Radii.cardBorder,
-                        ),
-                        child: Text(
-                          'Fit One gives general wellness guidance, not medical advice. All data stays on your device.',
-                          style: text.bodyMedium,
-                        ),
-                      ),
-                      const SizedBox(height: Gap.lg),
-                      const _AppFooter(),
-                    ],
-                  ),
-                  const GuideTab(),
-                ],
+                        const SizedBox(height: Gap.lg),
+                        const _AppFooter(),
+                      ],
+                    ),
+                    const GuideTab(),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -296,7 +362,7 @@ class ProfileScreen extends ConsumerWidget {
               if (dlgCtx.mounted) Navigator.pop(dlgCtx);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('JSON copied to clipboard')),
+                  fitSnackBar(content: Text('JSON copied to clipboard')),
                 );
               }
             },
@@ -308,12 +374,15 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _confirmDeleteAll(BuildContext context, WidgetRef ref) async {
+    final signedIn = ref.read(cloudProvider).signedIn;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dlgCtx) => AlertDialog(
         title: const Text('Delete all data?'),
-        content: const Text(
-          'This removes your profile, food logs, water logs, weight history, measurements, progress photos and custom routines from this device.',
+        content: Text(
+          signedIn
+              ? 'This removes your profile, food logs, water logs, weight history, measurements, progress photos and custom routines from this device and from your cloud backup. You stay signed in.'
+              : 'This removes your profile, food logs, water logs, weight history, measurements, progress photos and custom routines from this device.',
         ),
         actions: [
           TextButton(
@@ -330,9 +399,27 @@ class ProfileScreen extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed == true) {
-      await ref.read(userProfileProvider.notifier).deleteAllData();
+    if (confirmed != true) return;
+    final cloud = ref.read(cloudProvider.notifier);
+    if (signedIn) {
+      try {
+        await cloud.deleteCloudData();
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            fitSnackBar(
+              content: const Text(
+                'Could not reach the cloud. Connect to the internet and try again.',
+              ),
+            ),
+          );
+        }
+        cloud.resumeWatching();
+        return;
+      }
     }
+    await ref.read(userProfileProvider.notifier).deleteAllData();
+    if (signedIn) cloud.resumeWatching();
   }
 }
 

@@ -15,13 +15,7 @@ abstract final class UnitConverter {
     return (feet: totalInches ~/ 12, inches: totalInches % 12);
   }
 
-  static double feetInchesToCm(int feet, int inches) {
-    return ((feet * 12) + inches) * _cmPerInch;
-  }
-
   static double mlToFlOz(num ml) => ml / _mlPerFlOz;
-  static int flOzToMl(double flOz) => (flOz * _mlPerFlOz).round();
-
   static String formatWeight(double kg, UnitSystem units) {
     if (units == UnitSystem.imperial) {
       return '${kgToLb(kg).toStringAsFixed(1)} lb';

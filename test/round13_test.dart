@@ -252,7 +252,7 @@ void main() {
         for (var i = 0; i < 3; i++) tester.getTopLeft(circles.at(i)).dy,
       ];
       expect(circleTops.every((t) => t == circleTops.first), isTrue);
-      for (final label in ['Water', 'Active', 'Weight']) {
+      for (final label in ['Water', 'Walk', 'Weight']) {
         expect(
           find.descendant(
             of: find.byType(StatRing),
@@ -295,7 +295,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: rings.at(1), matching: find.text('min')),
+        find.descendant(of: rings.at(1), matching: find.text('km')),
         findsOneWidget,
       );
     });

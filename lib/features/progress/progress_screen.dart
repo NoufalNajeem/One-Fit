@@ -15,13 +15,16 @@ import '../../core/storage/fit_storage.dart';
 import '../../core/theme/app_motion.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/utils/chart_axis.dart';
 import '../../core/utils/health_calculators.dart';
 import '../../core/utils/health_vitals_math.dart';
 import '../../core/widgets/vitals_panel.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/utils/workout_analytics.dart';
 import '../today/quick_add_sheet.dart';
+import 'summary_advice_card.dart';
 import 'weekly_check_in_card.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 enum ProgressRange {
   week('1W', 7),
@@ -141,11 +144,17 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
           Gap.huge + Gap.xl,
         ),
         children: [
-          if (widget.embedded)
-            const Align(
-              alignment: Alignment.centerRight,
-              child: _LogWeightButton(),
+          if (widget.embedded) ...[
+            Row(
+              children: [
+                Expanded(child: Text('Your progress', style: text.titleLarge)),
+                const _LogWeightButton(),
+              ],
             ),
+            const SizedBox(height: Gap.md),
+          ],
+          const SummaryAdviceCard(),
+          const SizedBox(height: Gap.sm),
           const GoalWeightCard(),
           const SizedBox(height: Gap.sm),
           const WeeklyCheckInCard(),
@@ -382,7 +391,7 @@ class _VitalsCard extends ConsumerWidget {
                   .syncWithHealth();
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
+                fitSnackBar(
                   content: Text(
                     ok
                         ? 'Synced from Health'
@@ -750,13 +759,13 @@ class _WeeklyWorkoutsSection extends StatelessWidget {
                       child: ExcludeSemantics(
                         child: BarChart(
                           BarChartData(
-                            maxY: maxVol >= 1000
-                                ? (((maxVol * 1.15) / 1000).ceil() * 1000)
-                                      .toDouble()
-                                : (maxVol * 1.2).ceilToDouble(),
+                            maxY: niceAxisMax(maxVol),
                             gridData: FlGridData(
                               show: true,
                               drawVerticalLine: false,
+                              horizontalInterval: niceAxisStep(
+                                niceAxisMax(maxVol),
+                              ),
                               getDrawingHorizontalLine: (_) => FlLine(
                                 color: colors.outlineVariant.withValues(
                                   alpha: 0.4,
@@ -776,10 +785,10 @@ class _WeeklyWorkoutsSection extends StatelessWidget {
                                 sideTitles: SideTitles(
                                   showTitles: true,
                                   reservedSize: 42,
-                                  interval: maxVol >= 1000 ? 1000 : null,
+                                  interval: niceAxisStep(niceAxisMax(maxVol)),
                                   getTitlesWidget: (v, _) => Text(
                                     v >= 1000
-                                        ? '${(v / 1000).toStringAsFixed(0)}k'
+                                        ? '${(v / 1000).toStringAsFixed(v % 1000 == 0 ? 0 : 1)}k'
                                         : '${v.round()}',
                                     style: text.labelSmall,
                                   ),

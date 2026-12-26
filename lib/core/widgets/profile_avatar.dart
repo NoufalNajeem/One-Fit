@@ -7,6 +7,7 @@ import '../services/progress_photo_service.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_tokens.dart';
 import '../utils/haptics.dart';
+import 'undo_snack_bar.dart';
 
 /// Round profile picture. Shows the saved photo, or the first letter of the
 /// name. When [editable], tapping it offers camera, gallery or remove.
@@ -21,9 +22,12 @@ class ProfileAvatar extends ConsumerWidget {
     final colors = context.colors;
     final profile = ref.watch(userProfileProvider);
     final store = ref.watch(avatarStoreReadyProvider).value;
-    final file = (store != null && profile.avatarFileName != null)
+    final candidate = (store != null && profile.avatarFileName != null)
         ? store.fileSync(profile.avatarFileName!)
         : null;
+    // Not on this phone yet (restoring from the cloud): show the initial
+    // until the download lands, then the picture.
+    final file = candidate != null && candidate.existsSync() ? candidate : null;
 
     final avatar = CircleAvatar(
       radius: radius,
@@ -104,16 +108,14 @@ class _AvatarSheet extends ConsumerWidget {
         navigator.pop();
         messenger
           ..clearSnackBars()
-          ..showSnackBar(
-            const SnackBar(content: Text('Profile picture updated')),
-          );
+          ..showSnackBar(fitSnackBar(content: Text('Profile picture updated')));
       case AddPhotoResult.cancelled:
         break;
       case AddPhotoResult.failed:
         messenger
           ..clearSnackBars()
           ..showSnackBar(
-            const SnackBar(
+            fitSnackBar(
               content: Text(
                 'Could not use that photo. Check camera or photo access in Settings.',
               ),

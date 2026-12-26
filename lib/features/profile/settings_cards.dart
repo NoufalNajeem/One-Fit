@@ -9,17 +9,24 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/fitness_models.dart';
 import '../../core/providers/activity_provider.dart';
 import '../../core/providers/ble_provider.dart';
+import '../../core/providers/cloud_provider.dart';
+import '../../core/models/cycle_models.dart';
+import '../../core/providers/cycle_provider.dart';
 import '../../core/providers/fit_providers.dart';
 import '../../core/providers/vitals_provider.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/water_reminders.dart';
+import '../auth/auth_screen.dart';
+import '../cycle/cycle_screen.dart';
+import '../cycle/cycle_setup_sheet.dart';
 import '../shell/permissions_sheet.dart';
 import 'connected_devices_sheet.dart';
 import 'health_report_sheet.dart';
-import 'usda_key_dialog.dart';
+
 import 'water_reminder_sheet.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 String get healthName =>
     !kIsWeb && Platform.isIOS ? 'Apple Health' : 'Health Connect';
@@ -188,7 +195,8 @@ class RemindersSettingsCard extends ConsumerWidget {
   }
 }
 
-/// Health Connect / Apple Health, Bluetooth devices and the USDA key.
+/// Health Connect / Apple Health and Bluetooth devices. USDA food search
+/// uses the key built into the app, so there is nothing to set here.
 class ConnectionsSettingsCard extends ConsumerWidget {
   const ConnectionsSettingsCard({super.key});
 
@@ -208,7 +216,7 @@ class ConnectionsSettingsCard extends ConsumerWidget {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(
+          fitSnackBar(
             content: Text(
               ok
                   ? 'Synced from $healthName'
@@ -291,18 +299,351 @@ class ConnectionsSettingsCard extends ConsumerWidget {
             trailing: const Icon(LucideIcons.chevronRight, size: 18),
             onTap: () => showConnectedDevicesSheet(context),
           ),
-        const Divider(height: Gap.sm),
+      ],
+    );
+  }
+}
+
+/// Menstrual cycle tracking: on or off for anyone, reminders (1 to 7 days
+/// ahead) and the discreet lock-screen text.
+class CycleSettingsCard extends ConsumerWidget {
+  const CycleSettingsCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(cycleProvider);
+    final s = state.settings;
+    final n = ref.read(cycleProvider.notifier);
+    final fit = context.fit;
+    final text = context.text;
+    final days = s.daysBefore;
+    return _SectionCard(
+      title: 'Menstrual cycle',
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          secondary: Icon(LucideIcons.calendarHeart, color: fit.accentText),
+          title: const Text('Cycle tracking'),
+          subtitle: Text(
+            ref.watch(cloudProvider.select((c) => c.signedIn))
+                ? 'Phases, period predictions, relief hub. Backed up privately'
+                : 'Phases, period predictions, relief hub. On this phone only',
+          ),
+          value: s.enabled,
+          onChanged: (on) async {
+            if (on && !state.hasData) {
+              await showCycleSetupSheet(context);
+            } else {
+              await n.setEnabled(on);
+            }
+          },
+        ),
+        if (s.enabled) ...[
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(LucideIcons.circleDot, color: fit.accentText),
+            title: const Text('Open cycle tracker'),
+            trailing: const Icon(LucideIcons.chevronRight, size: 18),
+            onTap: () => showCycleScreen(context),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: Icon(LucideIcons.bellRing, color: fit.water),
+            title: Text('Reminder $days ${days == 1 ? 'day' : 'days'} before'),
+            value: s.notifyBefore,
+            onChanged: (v) => n.updateSettings(s.copyWith(notifyBefore: v)),
+          ),
+          if (s.notifyBefore)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Gap.xs),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Remind me', style: text.labelLarge)),
+                  IconButton.filledTonal(
+                    tooltip: 'Fewer days before',
+                    onPressed: days > CycleSettings.minDaysBefore
+                        ? () =>
+                              n.updateSettings(s.copyWith(daysBefore: days - 1))
+                        : null,
+                    icon: const Icon(LucideIcons.minus, size: 18),
+                  ),
+                  SizedBox(
+                    width: 110,
+                    child: Text(
+                      days == 1 ? '1 day before' : '$days days before',
+                      textAlign: TextAlign.center,
+                      style: text.titleSmall?.copyWith(color: fit.accentText),
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'More days before',
+                    onPressed: days < CycleSettings.maxDaysBefore
+                        ? () =>
+                              n.updateSettings(s.copyWith(daysBefore: days + 1))
+                        : null,
+                    icon: const Icon(LucideIcons.plus, size: 18),
+                  ),
+                ],
+              ),
+            ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: Icon(LucideIcons.bell, color: fit.water),
+            title: const Text('Reminder on the expected day'),
+            value: s.notifyExpected,
+            onChanged: (v) => n.updateSettings(s.copyWith(notifyExpected: v)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: Icon(LucideIcons.eyeOff, color: fit.water),
+            title: const Text('Discreet notifications'),
+            subtitle: Text(
+              s.discreet
+                  ? 'Lock screen shows only "${s.discreetTitle}"'
+                  : 'Lock screen says when your period is expected',
+            ),
+            value: s.discreet,
+            onChanged: (v) => n.updateSettings(s.copyWith(discreet: v)),
+          ),
+          if (s.discreet)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(LucideIcons.messageSquareText, color: fit.water),
+              title: const Text('Your own message'),
+              subtitle: Text(
+                s.discreetText.isEmpty
+                    ? 'Optional. Write what the notification says'
+                    : '"${s.discreetText}"',
+              ),
+              trailing: const Icon(LucideIcons.pencil, size: 18),
+              onTap: () => _editDiscreetText(context, ref, s),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Lets the person write the discreet notification's text.
+Future<void> _editDiscreetText(
+  BuildContext context,
+  WidgetRef ref,
+  CycleSettings s,
+) async {
+  final controller = TextEditingController(text: s.discreetText);
+  final result = await showDialog<String>(
+    context: context,
+    builder: (dlg) => AlertDialog(
+      title: const Text('Your own message'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Shown on the lock screen instead of "${CycleSettings.defaultDiscreetText}". Keep it private, for example "Self care reminder".',
+            style: dlg.text.bodyMedium,
+          ),
+          const SizedBox(height: Gap.sm),
+          TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: CycleSettings.maxDiscreetLength,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Notification text'),
+            onSubmitted: (v) => Navigator.of(dlg).pop(v),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dlg).pop(''),
+          child: const Text('Use default'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dlg).pop(controller.text),
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (result == null) return;
+  await ref
+      .read(cycleProvider.notifier)
+      .updateSettings(s.copyWith(discreetText: result));
+}
+
+/// "Backed up 5 min ago" style text for the account card. Pure.
+String lastSyncLabel(DateTime? at, DateTime now) {
+  if (at == null) return 'Not backed up yet';
+  final d = now.difference(at.toLocal());
+  if (d.inMinutes < 1) return 'Backed up just now';
+  if (d.inMinutes < 60) return 'Backed up ${d.inMinutes} min ago';
+  if (d.inHours < 24) return 'Backed up ${d.inHours} h ago';
+  return 'Backed up on ${DateFormat('d MMM').format(at.toLocal())}';
+}
+
+/// Account and cloud backup. Hidden in builds without cloud backup.
+class AccountSettingsCard extends ConsumerWidget {
+  const AccountSettingsCard({super.key});
+
+  Future<bool> _confirm(
+    BuildContext context, {
+    required String title,
+    required String body,
+    required String action,
+    bool danger = false,
+  }) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dlg) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlg, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dlg, true),
+            child: Text(
+              action,
+              style: danger ? TextStyle(color: dlg.colors.error) : null,
+            ),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(cloudEnabledProvider)) return const SizedBox.shrink();
+    final cloud = ref.watch(cloudProvider);
+    final n = ref.read(cloudProvider.notifier);
+    final colors = context.colors;
+    final fit = context.fit;
+    if (!cloud.signedIn) {
+      return _SectionCard(
+        title: 'Account',
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(LucideIcons.cloudOff, color: colors.onSurfaceVariant),
+            title: const Text('Back up your data'),
+            subtitle: const Text(
+              'Sign in to keep your logs safe and use them on any phone. '
+              'Right now everything is on this phone only.',
+            ),
+          ),
+          const SizedBox(height: Gap.xs),
+          FilledButton.icon(
+            onPressed: () => showAuthPage(context),
+            icon: const Icon(LucideIcons.logIn),
+            label: const Text('Sign in or create account'),
+          ),
+        ],
+      );
+    }
+    final syncing = cloud.status == CloudStatus.syncing;
+    final status = syncing
+        ? 'Backing up...'
+        : cloud.status == CloudStatus.error
+        ? (cloud.error ?? 'Backup paused. Check your connection.')
+        : lastSyncLabel(cloud.lastSync, DateTime.now());
+    return _SectionCard(
+      title: 'Account',
+      children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: Icon(LucideIcons.database, color: fit.steps),
-          title: const Text('USDA food database'),
-          subtitle: Text(
-            ref.watch(usdaApiKeyProvider).isEmpty
-                ? 'Off. Add a free key to search more foods'
-                : 'On. Online food search also checks USDA',
+          leading: Icon(
+            cloud.status == CloudStatus.error
+                ? LucideIcons.cloudAlert
+                : LucideIcons.cloudCheck,
+            color: cloud.status == CloudStatus.error
+                ? colors.error
+                : fit.accentText,
           ),
-          trailing: const Icon(LucideIcons.chevronRight, size: 18),
-          onTap: () => showUsdaKeyDialog(context, ref),
+          title: Text(
+            cloud.account ?? 'Signed in',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            '$status\nAutomatic: after every change and each morning',
+          ),
+          trailing: syncing
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : IconButton(
+                  tooltip: 'Back up now',
+                  icon: const Icon(LucideIcons.refreshCw),
+                  onPressed: () async {
+                    final ok = await n.syncNow();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      fitSnackBar(
+                        content: Text(
+                          ok
+                              ? 'All backed up'
+                              : 'Could not back up. Check your connection.',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(LucideIcons.logOut, color: colors.onSurfaceVariant),
+          title: const Text('Sign out'),
+          subtitle: const Text('Your data stays in your account'),
+          onTap: () async {
+            final ok = await _confirm(
+              context,
+              title: 'Sign out?',
+              body:
+                  'Your data is saved to your account. This phone will be '
+                  'emptied so the next person starts fresh; sign in again to '
+                  'get everything back.',
+              action: 'Sign out',
+            );
+            if (ok) await n.signOut();
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(LucideIcons.userX, color: colors.error),
+          title: Text('Delete account', style: TextStyle(color: colors.error)),
+          subtitle: const Text('Removes the account and all backed-up data'),
+          onTap: () async {
+            final ok = await _confirm(
+              context,
+              title: 'Delete your account?',
+              body:
+                  'This permanently deletes your account, your backed-up logs '
+                  'and photos, and the data on this phone. It cannot be undone.',
+              action: 'Delete account',
+              danger: true,
+            );
+            if (!ok) return;
+            try {
+              await n.deleteAccount();
+            } catch (_) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                fitSnackBar(
+                  content: const Text(
+                    'Could not delete the account. Connect to the internet '
+                    'and try again.',
+                  ),
+                ),
+              );
+            }
+          },
         ),
       ],
     );

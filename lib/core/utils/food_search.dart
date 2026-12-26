@@ -244,3 +244,29 @@ List<FoodMatchResult> searchFoods({
 
   return results;
 }
+
+/// The recent and frequent foods that match [query], for the Recent row
+/// while typing: recent first, no repeats, at most [max]. Pure, so tested.
+List<FoodItem> recentMatching(
+  String query,
+  List<FoodItem> recent,
+  List<FoodItem> frequent,
+  CuisinePreference cuisinePreference, {
+  int max = 8,
+}) {
+  if (query.trim().isEmpty) return const [];
+  final seen = <String>{};
+  final pool = [
+    for (final f in [...recent, ...frequent])
+      if (seen.add(f.id)) f,
+  ];
+  final hits = {
+    for (final r in searchFoods(
+      foods: pool,
+      query: query,
+      cuisinePreference: cuisinePreference,
+    ))
+      r.food.id,
+  };
+  return pool.where((f) => hits.contains(f.id)).take(max).toList();
+}

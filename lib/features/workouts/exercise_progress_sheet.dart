@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/fitness_models.dart';
@@ -12,6 +11,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/utils/workout_analytics.dart';
+import 'move_guide.dart';
 
 enum _ExChartMetric { weight, e1rm, volume }
 
@@ -109,36 +109,9 @@ class _ExerciseDetailProgressSheetState
                 controller: widget.scrollController,
                 padding: const EdgeInsets.all(Gap.lg),
                 children: [
+                  // Same demo as in workouts: play/pause, and close.
                   if (ex.imageAssetPaths.isNotEmpty) ...[
-                    SizedBox(
-                      height: 160,
-                      child: Row(
-                        children: ex.imageAssetPaths
-                            .map(
-                              (path) => Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: Gap.xxs,
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: Radii.cardBorder,
-                                    child: Image.asset(
-                                      path,
-                                      fit: BoxFit.cover,
-                                      cacheWidth: 320,
-                                      excludeFromSemantics: true,
-                                      errorBuilder: (_, _, _) => Container(
-                                        color: colors.surfaceContainerHigh,
-                                        child: const Icon(LucideIcons.dumbbell),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    ),
+                    MotionDemo(paths: ex.imageAssetPaths),
                     const SizedBox(height: Gap.md),
                   ],
                   Wrap(

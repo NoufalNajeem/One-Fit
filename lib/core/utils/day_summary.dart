@@ -43,9 +43,6 @@ class DaySummary {
   /// The last weigh-in on or before [day], if any.
   final double? weightKg;
 
-  /// Eaten minus burned.
-  int get netCalories => caloriesEaten.round() - burned.total;
-
   bool get hasAnything =>
       steps > 0 || meals > 0 || waterMl > 0 || sessions.isNotEmpty;
 

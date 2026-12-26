@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import 'diet_models.dart';
+
 enum BiologicalSex {
   male('Male'),
   female('Female'),
@@ -31,13 +33,36 @@ enum ActivityLevel {
 }
 
 enum GoalType {
-  lose('Lose weight', 'Gradual calorie deficit'),
+  lose('Lose weight', 'Calorie deficit, steady weight loss'),
+  fatLoss(
+    'Lose fat, keep muscle',
+    'Smaller deficit, high protein, lift weights',
+  ),
   maintain('Maintain weight', 'Fuel steady energy and performance'),
-  gain('Gain muscle', 'Controlled calorie surplus');
+  gain('Gain muscle', 'Small surplus, high protein, lift weights'),
+  weightGain('Gain weight', 'Bigger surplus, for underweight or hard gainers');
 
   const GoalType(this.label, this.subtitle);
   final String label;
   final String subtitle;
+
+  /// Lose weight or Lose fat: eats below maintenance, goal weight below.
+  bool get losing => this == lose || this == fatLoss;
+
+  /// Gain muscle or Gain weight: eats above maintenance, goal weight above.
+  bool get gaining => this == gain || this == weightGain;
+
+  /// Strength training is part of the plan (keeping or building muscle).
+  bool get lifting => this == fatLoss || this == gain;
+
+  /// Short words for summaries ("Lose fat", "Gain weight").
+  String get short => switch (this) {
+    lose => 'Lose weight',
+    fatLoss => 'Lose fat',
+    maintain => 'Maintain',
+    gain => 'Gain muscle',
+    weightGain => 'Gain weight',
+  };
 }
 
 /// Body-composition focus chosen in the Recomp tab. Changes protein targets and
@@ -71,31 +96,39 @@ enum GoalPace {
 
   /// Paces that make sense for [goal]. Gaining muscle stops at 0.5 kg a week:
   /// a bigger surplus mostly adds fat, so the fast option is lose-only.
+  /// Lose fat stops at 0.5 kg a week too: a smaller deficit keeps muscle.
+  /// Gain weight may go faster (+0.75 kg a week) for underweight people.
   static List<GoalPace> optionsFor(GoalType goal) => switch (goal) {
-    GoalType.lose => values,
+    GoalType.lose || GoalType.weightGain => values,
+    GoalType.fatLoss ||
     GoalType.gain => const [GoalPace.mild, GoalPace.moderate],
     GoalType.maintain => const [],
   };
 
   /// [pace] made valid for [goal] (a "fast" gain becomes moderate).
   static GoalPace fitFor(GoalType goal, GoalPace pace) =>
-      goal == GoalType.gain && pace == GoalPace.steady
-      ? GoalPace.moderate
-      : pace;
+      goal == GoalType.maintain || optionsFor(goal).contains(pace)
+      ? pace
+      : GoalPace.moderate;
 
   /// What the chip says for [goal]: deficit words for losing, surplus words
   /// for gaining.
   String labelFor(GoalType goal) => switch ((goal, this)) {
     (GoalType.gain, GoalPace.mild) => 'Lean gain (+0.25 kg/wk)',
     (GoalType.gain, _) => 'Steady gain (+0.5 kg/wk)',
+    (GoalType.weightGain, GoalPace.mild) => 'Gentle (+0.25 kg/wk)',
+    (GoalType.weightGain, GoalPace.moderate) => 'Steady (+0.5 kg/wk)',
+    (GoalType.weightGain, GoalPace.steady) => 'Faster (+0.75 kg/wk)',
     (_, GoalPace.mild) => 'Gentle (-0.25 kg/wk)',
     (_, GoalPace.moderate) => 'Moderate (-0.5 kg/wk)',
     (_, GoalPace.steady) => 'Faster (up to -0.75 kg/wk, capped)',
   };
 
-  /// Daily calorie change actually used for [goal] (gain capped at +500).
+  /// Daily calorie change actually used for [goal]: Gain muscle and Lose fat
+  /// stop at 500, Gain weight goes to 750 on Faster.
   int kcalFor(GoalType goal) => switch (goal) {
-    GoalType.gain => kcalDelta > 500 ? 500 : kcalDelta,
+    GoalType.gain || GoalType.fatLoss => kcalDelta > 500 ? 500 : kcalDelta,
+    GoalType.weightGain => this == GoalPace.steady ? 750 : kcalDelta,
     GoalType.lose => kcalDelta,
     GoalType.maintain => 0,
   };
@@ -110,11 +143,53 @@ enum MealSlot {
   const MealSlot(this.label);
   final String label;
 
+  /// The meal for a time of day, Kerala and Indian style: breakfast 4 to
+  /// 11 AM, lunch 11 AM to 4 PM, snack (evening tea) 4 to 7 PM, dinner 7 PM
+  /// to midnight, and a late-night snack after midnight. The one rule the
+  /// whole app uses.
   static MealSlot forHour(int hour) {
+    if (hour < 4) return MealSlot.snack;
     if (hour < 11) return MealSlot.breakfast;
-    if (hour < 15) return MealSlot.lunch;
-    if (hour < 21) return MealSlot.dinner;
-    return MealSlot.snack;
+    if (hour < 16) return MealSlot.lunch;
+    if (hour < 19) return MealSlot.snack;
+    return MealSlot.dinner;
+  }
+
+  /// When this meal usually is, in words.
+  String get window => switch (this) {
+    MealSlot.breakfast => '4 AM to 11 AM',
+    MealSlot.lunch => '11 AM to 4 PM',
+    MealSlot.snack => '4 PM to 7 PM, or late at night',
+    MealSlot.dinner => '7 PM to midnight',
+  };
+
+  /// The usual hour, saved as the time of a meal logged later.
+  int get typicalHour => switch (this) {
+    MealSlot.breakfast => 8,
+    MealSlot.lunch => 13,
+    MealSlot.snack => 17,
+    MealSlot.dinner => 20,
+  };
+
+  /// The time to save with a log of [slot] on [day]: another day gets the
+  /// meal's usual time; today keeps "now" for the current (or a later)
+  /// meal, and the usual time for a meal already past (breakfast logged at
+  /// 3 PM is saved at 8 AM), so the day's log reads in order. Pure, so
+  /// tested.
+  static DateTime logTime(MealSlot slot, DateTime day, DateTime now) {
+    final usual = DateTime(
+      day.year,
+      day.month,
+      day.day,
+      slot.typicalHour,
+      now.minute,
+      now.second,
+    );
+    final today =
+        day.year == now.year && day.month == now.month && day.day == now.day;
+    if (!today) return usual;
+    if (forHour(now.hour) == slot) return now;
+    return usual.isBefore(now) ? usual : now;
   }
 }
 
@@ -206,15 +281,21 @@ class UserProfile {
     this.healthSyncEnabled = false,
     this.onboardingComplete = false,
     this.cuisinePreference = CuisinePreference.kerala,
+    this.foodPattern,
     this.bodyGoal,
     this.measurementReminderEnabled = false,
     this.goalWeightKg,
     this.calorieAdjustmentKcal = 0,
     this.avatarFileName,
+    this.birthDate,
   });
 
   final String name;
   final int birthYear;
+
+  /// Date of birth (date only), asked at setup. Null for profiles made
+  /// before it was asked; [birthYear] is kept in step with it.
+  final DateTime? birthDate;
   final BiologicalSex sex;
   final double heightCm;
   final double weightKg;
@@ -235,6 +316,13 @@ class UserProfile {
   final bool onboardingComplete;
   final CuisinePreference cuisinePreference;
 
+  /// What the person eats (vegetarian, eggetarian, non-veg, vegan). Null
+  /// until asked, the first time Nutrition opens after setup.
+  final DietPattern? foodPattern;
+
+  /// What food lists and Kai follow: non-veg (everything) until chosen.
+  DietPattern get eats => foodPattern ?? DietPattern.nonveg;
+
   /// Null until the user picks a body-composition goal in the Recomp tab.
   final BodyGoal? bodyGoal;
 
@@ -252,7 +340,20 @@ class UserProfile {
   final String? avatarFileName;
 
   int ageAtYear(int year) => (year - birthYear).clamp(13, 100);
-  int get age => ageAtYear(DateTime.now().year);
+
+  /// Exact age on [today] when the date of birth is known, else by year.
+  int ageOn(DateTime today) {
+    final b = birthDate;
+    if (b == null) return ageAtYear(today.year);
+    var years = today.year - b.year;
+    if (today.month < b.month ||
+        (today.month == b.month && today.day < b.day)) {
+      years--;
+    }
+    return years.clamp(13, 100);
+  }
+
+  int get age => ageOn(DateTime.now());
 
   factory UserProfile.initial({int? currentYear}) {
     final yr = currentYear ?? DateTime.now().year;
@@ -289,6 +390,7 @@ class UserProfile {
     bool? healthSyncEnabled,
     bool? onboardingComplete,
     CuisinePreference? cuisinePreference,
+    DietPattern? foodPattern,
     BodyGoal? bodyGoal,
     bool clearBodyGoal = false,
     bool? measurementReminderEnabled,
@@ -297,10 +399,12 @@ class UserProfile {
     int? calorieAdjustmentKcal,
     String? avatarFileName,
     bool clearAvatar = false,
+    DateTime? birthDate,
   }) {
     return UserProfile(
       name: name ?? this.name,
-      birthYear: birthYear ?? this.birthYear,
+      birthYear: birthDate?.year ?? birthYear ?? this.birthYear,
+      birthDate: birthDate ?? this.birthDate,
       sex: sex ?? this.sex,
       heightCm: heightCm ?? this.heightCm,
       weightKg: weightKg ?? this.weightKg,
@@ -321,6 +425,7 @@ class UserProfile {
       healthSyncEnabled: healthSyncEnabled ?? this.healthSyncEnabled,
       onboardingComplete: onboardingComplete ?? this.onboardingComplete,
       cuisinePreference: cuisinePreference ?? this.cuisinePreference,
+      foodPattern: foodPattern ?? this.foodPattern,
       bodyGoal: clearBodyGoal ? null : (bodyGoal ?? this.bodyGoal),
       measurementReminderEnabled:
           measurementReminderEnabled ?? this.measurementReminderEnabled,
@@ -338,6 +443,8 @@ class UserProfile {
   Map<String, dynamic> toMap() => {
     'name': name,
     'birthYear': birthYear,
+    if (birthDate != null)
+      'birthDate': DateFormat('yyyy-MM-dd').format(birthDate!),
     'sex': sex.name,
     'heightCm': heightCm,
     'weightKg': weightKg,
@@ -357,6 +464,7 @@ class UserProfile {
     'healthSyncEnabled': healthSyncEnabled,
     'onboardingComplete': onboardingComplete,
     'cuisinePreference': cuisinePreference.name,
+    'foodPattern': foodPattern?.name,
     'bodyGoal': bodyGoal?.name,
     'measurementReminderEnabled': measurementReminderEnabled,
     'goalWeightKg': goalWeightKg,
@@ -370,6 +478,12 @@ class UserProfile {
     final birthYear =
         (map['birthYear'] as num?)?.toInt() ??
         (legacyAge != null ? nowYear - legacyAge : nowYear - 28);
+    final rawBirthDate = map['birthDate'] is String
+        ? DateTime.tryParse(map['birthDate'] as String)
+        : null;
+    final birthDate = rawBirthDate == null
+        ? null
+        : DateTime(rawBirthDate.year, rawBirthDate.month, rawBirthDate.day);
 
     final rawSex = (map['sex'] ?? map['gender']) as String?;
     final sex = switch (rawSex) {
@@ -378,9 +492,10 @@ class UserProfile {
       _ => BiologicalSex.preferNotToSay,
     };
 
-    return UserProfile(
+    final loaded = UserProfile(
       name: (map['name'] as String?) ?? 'Athlete',
-      birthYear: birthYear,
+      birthYear: birthDate?.year ?? birthYear,
+      birthDate: birthDate,
       sex: sex,
       heightCm: (map['heightCm'] as num?)?.toDouble() ?? 172,
       weightKg: (map['weightKg'] as num?)?.toDouble() ?? 70,
@@ -423,6 +538,10 @@ class UserProfile {
         (c) => c.name == map['cuisinePreference'],
         orElse: () => CuisinePreference.kerala,
       ),
+      foodPattern: DietPattern.values
+          .where((p) => p.name == map['foodPattern'])
+          .cast<DietPattern?>()
+          .firstOrNull,
       bodyGoal: BodyGoal.values
           .where((g) => g.name == map['bodyGoal'])
           .cast<BodyGoal?>()
@@ -434,6 +553,15 @@ class UserProfile {
           (map['calorieAdjustmentKcal'] as num?)?.toInt() ?? 0,
       avatarFileName: map['avatarFileName'] as String?,
     );
+    // Before Lose fat existed, the Recomp "Lose fat, keep muscle" goal was
+    // saved as Lose weight: it is Lose fat now.
+    if (loaded.goalType == GoalType.lose && loaded.bodyGoal == BodyGoal.cut) {
+      return loaded.copyWith(
+        goalType: GoalType.fatLoss,
+        goalPace: GoalPace.fitFor(GoalType.fatLoss, loaded.goalPace),
+      );
+    }
+    return loaded;
   }
 }
 
@@ -528,22 +656,6 @@ class FoodItem {
   }
 }
 
-class FoodCombo {
-  const FoodCombo({
-    required this.id,
-    required this.name,
-    required this.subtitle,
-    required this.mealSlot,
-    required this.itemIds,
-  });
-
-  final String id;
-  final String name;
-  final String subtitle;
-  final MealSlot mealSlot;
-  final List<String> itemIds;
-}
-
 class DailyTip {
   const DailyTip({
     required this.id,
@@ -599,6 +711,32 @@ class FoodLogEntry {
   final ProteinQuality proteinQuality;
 
   bool get isCompleteProtein => proteinQuality == ProteinQuality.complete;
+
+  FoodLogEntry copyWith({
+    MealSlot? mealSlot,
+    double? servings,
+    double? calories,
+    double? proteinG,
+    double? carbsG,
+    double? fatG,
+    DateTime? loggedAt,
+    String? servingLabel,
+    OilLevel? oilLevel,
+  }) => FoodLogEntry(
+    id: id,
+    foodId: foodId,
+    foodName: foodName,
+    servingLabel: servingLabel ?? this.servingLabel,
+    mealSlot: mealSlot ?? this.mealSlot,
+    servings: servings ?? this.servings,
+    calories: calories ?? this.calories,
+    proteinG: proteinG ?? this.proteinG,
+    carbsG: carbsG ?? this.carbsG,
+    fatG: fatG ?? this.fatG,
+    loggedAt: loggedAt ?? this.loggedAt,
+    oilLevel: oilLevel ?? this.oilLevel,
+    proteinQuality: proteinQuality,
+  );
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -1329,6 +1467,7 @@ class WorkoutSession {
     this.phase = 'workout',
     this.avgHeartRateBpm,
     this.maxHeartRateBpm,
+    this.lastTickAt,
   });
 
   final String id;
@@ -1356,6 +1495,40 @@ class WorkoutSession {
   final int? avgHeartRateBpm;
   final int? maxHeartRateBpm;
 
+  /// When [elapsedSeconds] was last counted while the clock was running;
+  /// null when paused or finished. Lets the clock keep going while the
+  /// person is on another screen or out of the app.
+  final DateTime? lastTickAt;
+
+  /// Longest gap counted as workout time; a session left open overnight
+  /// does not become a 9-hour workout.
+  static const maxAwayGap = Duration(hours: 3);
+
+  /// Elapsed seconds right now, including time since [lastTickAt].
+  int liveElapsedSeconds(DateTime now) {
+    final tick = lastTickAt;
+    if (tick == null || finishedAt != null) return elapsedSeconds;
+    final gap = now.difference(tick);
+    if (gap.isNegative || gap > maxAwayGap) return elapsedSeconds;
+    return elapsedSeconds + gap.inSeconds;
+  }
+
+  /// Adds the whole seconds since [lastTickAt] to [elapsedSeconds] and moves
+  /// [lastTickAt] on by exactly those seconds, so the part of a second not
+  /// yet counted carries over and the clock never drifts behind.
+  WorkoutSession advanceClock(DateTime now) {
+    final tick = lastTickAt;
+    if (tick == null || finishedAt != null) return this;
+    final gap = now.difference(tick);
+    if (gap.isNegative || gap > maxAwayGap) return copyWith(lastTickAt: now);
+    final secs = gap.inSeconds;
+    if (secs == 0) return this;
+    return copyWith(
+      elapsedSeconds: elapsedSeconds + secs,
+      lastTickAt: tick.add(Duration(seconds: secs)),
+    );
+  }
+
   bool get isInProgress => finishedAt == null;
   int get completedSets => setLogs.where((s) => s.completed).length;
   int get totalReps => setLogs
@@ -1381,6 +1554,7 @@ class WorkoutSession {
     String? phase,
     int? avgHeartRateBpm,
     int? maxHeartRateBpm,
+    Object? lastTickAt = _keep,
   }) {
     return WorkoutSession(
       id: id,
@@ -1399,8 +1573,13 @@ class WorkoutSession {
       phase: phase ?? this.phase,
       avgHeartRateBpm: avgHeartRateBpm ?? this.avgHeartRateBpm,
       maxHeartRateBpm: maxHeartRateBpm ?? this.maxHeartRateBpm,
+      lastTickAt: identical(lastTickAt, _keep)
+          ? this.lastTickAt
+          : lastTickAt as DateTime?,
     );
   }
+
+  static const Object _keep = Object();
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -1419,6 +1598,7 @@ class WorkoutSession {
     'phase': phase,
     if (avgHeartRateBpm != null) 'avgHeartRateBpm': avgHeartRateBpm,
     if (maxHeartRateBpm != null) 'maxHeartRateBpm': maxHeartRateBpm,
+    if (lastTickAt != null) 'lastTickAt': lastTickAt!.toIso8601String(),
   };
 
   factory WorkoutSession.fromMap(Map<dynamic, dynamic> map) {
@@ -1446,6 +1626,9 @@ class WorkoutSession {
       phase: (map['phase'] as String?) ?? 'workout',
       avgHeartRateBpm: (map['avgHeartRateBpm'] as num?)?.toInt(),
       maxHeartRateBpm: (map['maxHeartRateBpm'] as num?)?.toInt(),
+      lastTickAt: map['lastTickAt'] is String
+          ? DateTime.tryParse(map['lastTickAt'] as String)
+          : null,
     );
   }
 }

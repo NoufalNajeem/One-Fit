@@ -4,14 +4,17 @@ import 'health_calculators.dart';
 /// Pure helpers for the meal builder: turning a food into a meal item and
 /// adding up a meal.
 abstract final class MealBuilder {
-  static const double minServings = 0.5;
+  static const double minServings = 0.25;
   static const double maxServings = 8;
+
+  /// The − / + buttons move by half a serving; any amount can be typed.
   static const double servingStep = 0.5;
 
-  /// Keeps servings between 0.5x and 8x, on half steps.
+  /// Keeps servings between 0.25x and 8x, to the nearest 0.05 (so a typed
+  /// 0.25 or 1.3 stays as typed).
   static double clampServings(double v) {
-    final halves = (v / servingStep).round() * servingStep;
-    return halves.clamp(minServings, maxServings).toDouble();
+    final rounded = (v * 20).round() / 20;
+    return rounded.clamp(minServings, maxServings).toDouble();
   }
 
   /// A meal item for [servings] of [food], with the oil adjustment applied
@@ -94,9 +97,9 @@ abstract final class MealBuilder {
     );
   }
 
-  /// "1x", "1.5x".
+  /// "1x", "1.5x", "0.25x".
   static String servingsLabel(double s) =>
-      '${s == s.roundToDouble() ? s.toStringAsFixed(0) : s.toStringAsFixed(1)}x';
+      '${s.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')}x';
 }
 
 class MealTotals {

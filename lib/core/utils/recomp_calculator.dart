@@ -388,7 +388,7 @@ class RecompCalculator {
     final base = switch (goal) {
       BodyGoal.cut => profile.copyWith(
         bodyGoal: goal,
-        goalType: GoalType.lose,
+        goalType: GoalType.fatLoss,
         goalPace: bmiValue >= asianObeseBmi ? GoalPace.moderate : GoalPace.mild,
       ),
       BodyGoal.recomp => profile.copyWith(

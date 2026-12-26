@@ -5,6 +5,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../utils/coach_wellbeing.dart';
+import '../utils/cycle_reminders.dart';
 import '../utils/recomp_calculator.dart';
 
 import '../utils/water_reminders.dart';
@@ -27,12 +29,26 @@ class NotificationService {
   /// first created, so a change needs a new id; old ids are deleted in
   /// [_createAndroidChannels] so they do not linger in the phone's settings.
   ///
-  /// v3: plain notifications with the phone's own notification sound and
-  /// vibration (the custom sounds and alarm style were dropped).
-  static const String waterChannelId = 'fitone_water_v3';
-  static const String idleChannelId = 'fitone_idle_v3';
-  static const String summaryChannelId = 'fitone_summary_v2';
+  /// v4: every reminder plays Fit One's own chime (res/raw/fitone_chime.wav,
+  /// made by tool/make_notification_sound.py). The ongoing workout timer
+  /// stays silent on its own channel.
+  static const String waterChannelId = 'fitone_water_v4';
+  static const String idleChannelId = 'fitone_idle_v4';
+  static const String summaryChannelId = 'fitone_summary_v3';
+  static const String restChannelId = 'fitone_rest_v2';
+  static const String checkInChannelId = 'fitone_checkin_v2';
+  static const String workoutReminderChannelId = 'fitone_workout_reminder_v1';
+
+  /// The chime on Android (a raw resource) and iOS (a bundled file).
+  static const _chime = RawResourceAndroidNotificationSound('fitone_chime');
+  static const _iosChime = DarwinNotificationDetails(sound: 'fitone_chime.wav');
+
   static const List<String> _retiredChannelIds = [
+    'fitone_water_v3',
+    'fitone_idle_v3',
+    'fitone_summary_v2',
+    'fitone_rest',
+    'fitone_checkin',
     'fitone_water',
     'fitone_idle',
     'fitone_water_v2',
@@ -51,6 +67,7 @@ class NotificationService {
         priority: Priority.high,
         category: AndroidNotificationCategory.reminder,
         visibility: NotificationVisibility.public,
+        sound: _chime,
       );
 
   static const AndroidNotificationDetails _idleAndroid =
@@ -62,6 +79,7 @@ class NotificationService {
         priority: Priority.high,
         category: AndroidNotificationCategory.reminder,
         visibility: NotificationVisibility.public,
+        sound: _chime,
       );
 
   /// Schedules at the exact time (so it arrives on the minute, even when the
@@ -74,6 +92,7 @@ class NotificationService {
     required String title,
     required String body,
     DateTimeComponents? repeat,
+    String? payload,
   }) async {
     Future<void> go(AndroidScheduleMode mode) => _plugin.zonedSchedule(
       id: id,
@@ -83,6 +102,7 @@ class NotificationService {
       matchDateTimeComponents: repeat,
       title: title,
       body: body,
+      payload: payload,
     );
     try {
       await go(AndroidScheduleMode.exactAllowWhileIdle);
@@ -96,6 +116,20 @@ class NotificationService {
   static const int dailySummaryId = 303;
   static const int restTimerId = 404;
   static const int weeklyCheckInId = 505;
+  static const int workoutOngoingId = 606;
+  static const int workoutReminderId = 607;
+  static const String workoutChannelId = 'fitone_workout_v1';
+  static const String workoutPayload = 'resume_workout';
+
+  /// Cycle reminders open the cycle screen.
+  static const String cyclePayload = 'open_cycle';
+  static final cycleTapped = ValueNotifier<bool>(false);
+  static const String cycleChannelId = 'fitone_cycle_v1';
+  static const String bedtimeChannelId = 'fitone_bedtime_v1';
+
+  /// Set when the person taps a workout notification; the app shell opens
+  /// the workout and clears it.
+  static final ValueNotifier<bool> workoutTapped = ValueNotifier(false);
 
   Future<void> init() {
     if (_initialized) return Future.value();
@@ -121,9 +155,25 @@ class NotificationService {
         android: androidSettings,
         iOS: darwinSettings,
       );
-      await _plugin.initialize(settings: settings);
+      await _plugin.initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: (r) {
+          if (r.payload == workoutPayload) workoutTapped.value = true;
+          if (r.payload == cyclePayload) cycleTapped.value = true;
+        },
+      );
       _initialized = true;
       await _createAndroidChannels();
+      // Opened from a workout notification while the app was closed.
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true &&
+          launch?.notificationResponse?.payload == workoutPayload) {
+        workoutTapped.value = true;
+      }
+      if (launch?.didNotificationLaunchApp == true &&
+          launch?.notificationResponse?.payload == cyclePayload) {
+        cycleTapped.value = true;
+      }
     } catch (_) {
       // Safe no-op in tests and unsupported desktop environments.
     }
@@ -148,6 +198,7 @@ class NotificationService {
           'Water reminders',
           description: 'Reminders to drink water during waking hours',
           importance: Importance.high,
+          sound: _chime,
         ),
       );
       await android.createNotificationChannel(
@@ -156,6 +207,15 @@ class NotificationService {
           'Move reminders',
           description: 'A nudge to stand and move after sitting too long',
           importance: Importance.high,
+          sound: _chime,
+        ),
+      );
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          workoutChannelId,
+          'Workout in progress',
+          description: 'A running workout timer and a reminder to finish it',
+          importance: Importance.defaultImportance,
         ),
       );
       await android.createNotificationChannel(
@@ -164,6 +224,52 @@ class NotificationService {
           'Daily summary',
           description: 'A recap of the day at 10 PM',
           importance: Importance.defaultImportance,
+          sound: _chime,
+        ),
+      );
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          workoutReminderChannelId,
+          'Workout reminders',
+          description: 'A reminder to finish a workout left open',
+          importance: Importance.high,
+          sound: _chime,
+        ),
+      );
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          restChannelId,
+          'Workout rest timer',
+          description: 'Notifies when rest countdown reaches zero',
+          importance: Importance.high,
+          sound: _chime,
+        ),
+      );
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          cycleChannelId,
+          'Cycle reminders',
+          description: 'A heads-up before your period and on the expected day',
+          importance: Importance.high,
+          sound: _chime,
+        ),
+      );
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          bedtimeChannelId,
+          'Bedtime reminder',
+          description: 'A good night nudge at 11 PM',
+          importance: Importance.defaultImportance,
+          sound: _chime,
+        ),
+      );
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          checkInChannelId,
+          'Weekly check-in',
+          description: 'Weekly prompt to log weight and waist',
+          importance: Importance.defaultImportance,
+          sound: _chime,
         ),
       );
     } catch (_) {}
@@ -303,7 +409,7 @@ class NotificationService {
       final remainingMl = goalMl - consumedMl;
       const details = NotificationDetails(
         android: _waterAndroid,
-        iOS: DarwinNotificationDetails(),
+        iOS: _iosChime,
       );
 
       // Today's goal met: no more reminders today, but tomorrow's still go out.
@@ -337,7 +443,7 @@ class NotificationService {
     try {
       const details = NotificationDetails(
         android: _idleAndroid,
-        iOS: DarwinNotificationDetails(),
+        iOS: _iosChime,
       );
       await _plugin.show(
         id: idleAlertId,
@@ -370,7 +476,7 @@ class NotificationService {
 
       const details = NotificationDetails(
         android: _idleAndroid,
-        iOS: DarwinNotificationDetails(),
+        iOS: _iosChime,
       );
       await _schedule(
         id: idleAlertId,
@@ -398,13 +504,14 @@ class NotificationService {
       await _plugin.cancel(id: restTimerId);
       const details = NotificationDetails(
         android: AndroidNotificationDetails(
-          'fitone_rest',
+          restChannelId,
           'Workout rest timer',
           channelDescription: 'Notifies when rest countdown reaches zero',
           importance: Importance.high,
           priority: Priority.high,
+          sound: _chime,
         ),
-        iOS: DarwinNotificationDetails(),
+        iOS: _iosChime,
       );
       final target = tz.TZDateTime.now(tz.local)
           .add(Duration(seconds: seconds));
@@ -424,6 +531,83 @@ class NotificationService {
     if (!_initialized) return;
     try {
       await _plugin.cancel(id: restTimerId);
+    } catch (_) {}
+  }
+
+  /// While a workout is open and the app is in the background: a silent,
+  /// ongoing notification with a running clock ("Pull, 12:34"), and one
+  /// reminder after [remindAfter] to come back and log or finish it. Tapping
+  /// either opens the workout.
+  Future<void> showWorkoutInProgress({
+    required String name,
+    required int elapsedSeconds,
+    String? exercise,
+    Duration remindAfter = const Duration(minutes: 20),
+  }) async {
+    await init();
+    if (!_initialized) return;
+    try {
+      final clockStart = DateTime.now().subtract(
+        Duration(seconds: elapsedSeconds),
+      );
+      final ongoing = NotificationDetails(
+        android: AndroidNotificationDetails(
+          workoutChannelId,
+          'Workout in progress',
+          channelDescription:
+              'A running workout timer and a reminder to finish it',
+          importance: Importance.low,
+          priority: Priority.low,
+          ongoing: true,
+          autoCancel: false,
+          onlyAlertOnce: true,
+          showWhen: true,
+          usesChronometer: true,
+          when: clockStart.millisecondsSinceEpoch,
+          category: AndroidNotificationCategory.workout,
+        ),
+        iOS: const DarwinNotificationDetails(presentSound: false),
+      );
+      await _plugin.show(
+        id: workoutOngoingId,
+        title: '$name in progress',
+        body: exercise == null
+            ? 'Tap to go back to your workout.'
+            : 'Next: $exercise. Tap to go back to your workout.',
+        notificationDetails: ongoing,
+        payload: workoutPayload,
+      );
+      const reminder = NotificationDetails(
+        android: AndroidNotificationDetails(
+          workoutReminderChannelId,
+          'Workout reminders',
+          channelDescription: 'A reminder to finish a workout left open',
+          importance: Importance.high,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.reminder,
+          sound: _chime,
+        ),
+        iOS: _iosChime,
+      );
+      await _plugin.zonedSchedule(
+        id: workoutReminderId,
+        scheduledDate: tz.TZDateTime.now(tz.local).add(remindAfter),
+        notificationDetails: reminder,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        title: 'Still working out?',
+        body: '$name is still open. Tap to log your sets or finish it.',
+        payload: workoutPayload,
+      );
+    } catch (_) {}
+  }
+
+  /// Removes both workout notifications (back in the app, or finished).
+  Future<void> cancelWorkoutInProgress() async {
+    await init();
+    if (!_initialized) return;
+    try {
+      await _plugin.cancel(id: workoutOngoingId);
+      await _plugin.cancel(id: workoutReminderId);
     } catch (_) {}
   }
 
@@ -451,8 +635,9 @@ class NotificationService {
           channelDescription: 'A recap of the day at 10 PM',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
+          sound: _chime,
         ),
-        iOS: DarwinNotificationDetails(),
+        iOS: _iosChime,
       );
       await _schedule(
         id: dailySummaryId,
@@ -462,6 +647,78 @@ class NotificationService {
         title: 'Your daily summary',
         body:
             'See how today went: steps, water, food and workout. Next: $nextWorkoutTitle.',
+      );
+    } catch (_) {}
+  }
+
+  /// Cycle reminders: 3 days before and on the expected day, at 9 AM.
+  /// [reminders] come from [CycleReminders.plan]; an empty list cancels.
+  Future<void> syncCycleReminders(List<CycleReminder> reminders) async {
+    await init();
+    if (!_initialized) return;
+    try {
+      await _plugin.cancel(id: CycleReminders.beforeId);
+      await _plugin.cancel(id: CycleReminders.expectedId);
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          cycleChannelId,
+          'Cycle reminders',
+          channelDescription:
+              'A heads-up before your period and on the expected day',
+          importance: Importance.high,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.reminder,
+          // The lock screen shows the discreet text chosen in the reminder.
+          visibility: NotificationVisibility.private,
+          sound: _chime,
+        ),
+        iOS: _iosChime,
+      );
+      for (final r in reminders) {
+        await _schedule(
+          id: r.id,
+          when: r.when,
+          details: details,
+          title: r.title,
+          body: r.body,
+          payload: cyclePayload,
+        );
+      }
+    } catch (_) {}
+  }
+
+  /// The bedtime reminder at 11 PM every night, for everyone. Rescheduled on
+  /// each sync so the good night line changes day to day.
+  Future<void> syncBedtimeReminder({required bool enabled}) async {
+    await init();
+    if (!_initialized) return;
+    try {
+      await _plugin.cancel(id: CoachBedtime.notificationId);
+      if (!enabled) return;
+      final now = DateTime.now();
+      final when = CoachBedtime.nextAt(now);
+      final note = CoachBedtime.notification(
+        when.difference(DateTime(when.year)).inDays,
+      );
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          bedtimeChannelId,
+          'Bedtime reminder',
+          channelDescription: 'A good night nudge at 11 PM',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+          category: AndroidNotificationCategory.reminder,
+          sound: _chime,
+        ),
+        iOS: _iosChime,
+      );
+      await _schedule(
+        id: CoachBedtime.notificationId,
+        when: when,
+        details: details,
+        repeat: DateTimeComponents.time,
+        title: note.title,
+        body: note.body,
       );
     } catch (_) {}
   }
@@ -485,13 +742,14 @@ class NotificationService {
       );
       const details = NotificationDetails(
         android: AndroidNotificationDetails(
-          'fitone_checkin',
+          checkInChannelId,
           'Weekly check-in',
           channelDescription: 'Weekly prompt to log weight and waist',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
+          sound: _chime,
         ),
-        iOS: DarwinNotificationDetails(),
+        iOS: _iosChime,
       );
       await _schedule(
         id: weeklyCheckInId,

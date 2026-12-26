@@ -59,6 +59,16 @@
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
+            <!-- Cloud sign-in: Google, email confirmation and password reset
+                 links come back to the app here (CloudConfig.redirectUrl). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="com.fitone.app.fitone"
+                    android:host="login-callback" />
+            </intent-filter>
         </activity>
 
         <!-- Health Connect permission usage entry point (Android 14+) -->

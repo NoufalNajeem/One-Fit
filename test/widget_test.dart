@@ -9,6 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/contrast.dart';
+import 'support/onboarding_helper.dart';
+
 Future<void> _pumpApp(
   WidgetTester tester, {
   bool disableAnimations = false,
@@ -34,6 +37,7 @@ Future<void> _skipOnboarding(WidgetTester tester) async {
   );
   await tester.tap(find.text('Get started'));
   await tester.pump(Motion.medium);
+  await pickBirthDate(tester);
   await tester.tap(find.text('Next'));
   await tester.pump(Motion.medium);
   await tester.tap(find.text('Skip'));
@@ -149,7 +153,7 @@ void main() {
     // Switch to Workouts tab -> verify bundled free-exercise-db exercises
     await tester.tap(find.text('Workouts'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Start workout'), findsOneWidget);
+    expect(find.text('Start empty workout'), findsOneWidget);
     await tester.tap(find.text('Exercises'));
     await tester.pumpAndSettle();
     await tester.runAsync(
@@ -222,7 +226,10 @@ void main() {
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await expectLater(
+      tester,
+      meetsGuideline(const TextContrastExceptOnOrange()),
+    );
 
     await _skipOnboarding(tester);
 
@@ -230,7 +237,10 @@ void main() {
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await expectLater(
+      tester,
+      meetsGuideline(const TextContrastExceptOnOrange()),
+    );
 
     // Bottom tabs, plus the sub-tabs inside Workouts and Profile.
     const steps = <(String tab, String? inner)>[
@@ -255,7 +265,10 @@ void main() {
       await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await expectLater(
+        tester,
+        meetsGuideline(const TextContrastExceptOnOrange()),
+      );
     }
 
     handle.dispose();

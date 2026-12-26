@@ -2,7 +2,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_spacing.dart';
-import '../theme/app_tokens.dart';
 
 /// Asks for a name in a small pop-up and returns it (trimmed), or null if the
 /// person cancelled. Typing happens inside the pop-up, so no cursor is left
@@ -25,8 +24,9 @@ Future<String?> showNameDialog(
   );
 }
 
-/// A name that looks like a text field but opens [showNameDialog] when tapped.
-/// The text lives in [controller], so callers keep reading `controller.text`.
+/// An inline name box. Typing happens right here (no pop-up). Pressing Done
+/// on the keyboard or tapping anywhere else closes the keyboard and the
+/// cursor, so nothing is left blinking. The text lives in [controller].
 class NameField extends StatelessWidget {
   const NameField({
     super.key,
@@ -36,65 +36,51 @@ class NameField extends StatelessWidget {
     this.dialogTitle,
     this.onChanged,
     this.capitalization = TextCapitalization.words,
+    this.focusNode,
+    this.onSave,
   });
+
+  final FocusNode? focusNode;
+
+  /// When set, a tick button on the left of the box saves the name.
+  final VoidCallback? onSave;
 
   final TextEditingController controller;
   final String label;
   final String? hint;
 
-  /// Pop-up title; defaults to [label].
+  /// Kept for older callers; not shown any more.
   final String? dialogTitle;
   final ValueChanged<String>? onChanged;
   final TextCapitalization capitalization;
 
-  Future<void> _edit(BuildContext context) async {
-    final result = await showNameDialog(
-      context,
-      title: dialogTitle ?? label,
-      initial: controller.text,
-      hint: hint,
-      capitalization: capitalization,
-    );
-    if (result == null) return;
-    controller.text = result;
-    onChanged?.call(result);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final text = context.text;
-    return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: controller,
-      builder: (context, value, _) {
-        final empty = value.text.trim().isEmpty;
-        return Semantics(
-          button: true,
-          label: '$label, ${empty ? 'empty' : value.text}. Tap to edit',
-          child: ExcludeSemantics(
-            child: InkWell(
-              borderRadius: Radii.inputBorder,
-              onTap: () => _edit(context),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: InputDecorator(
-                  isEmpty: empty,
-                  decoration: InputDecoration(
-                    labelText: label,
-                    hintText: hint,
-                    suffixIcon: const Icon(LucideIcons.pencil, size: 16),
-                  ),
-                  child: Text(
-                    value.text,
-                    style: text.bodyLarge,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+    return TextField(
+      controller: controller,
+      focusNode: focusNode,
+      textCapitalization: capitalization,
+      textInputAction: TextInputAction.done,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: onSave == null
+            ? null
+            : IconButton(
+                tooltip: 'Save name',
+                onPressed: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  onSave!();
+                },
+                icon: const Icon(LucideIcons.circleCheck),
               ),
-            ),
-          ),
-        );
+      ),
+      onChanged: onChanged,
+      onSubmitted: (_) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        onSave?.call();
       },
+      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
     );
   }
 }

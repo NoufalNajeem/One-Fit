@@ -187,7 +187,7 @@ abstract final class DietPlanner {
     }
     if (bmi < 18.5) {
       return const PaceAdvice(
-        goal: GoalType.gain,
+        goal: GoalType.weightGain,
         pace: GoalPace.moderate,
         reason: 'Your BMI is below 18.5, so gaining about 0.5 kg a week is advised.',
       );
@@ -218,10 +218,11 @@ abstract final class DietPlanner {
   /// Only the two safe paces are offered by the diet builder.
   static const List<GoalPace> safePaces = [GoalPace.mild, GoalPace.moderate];
 
-  static String paceLabel(GoalPace pace) => switch (pace) {
+  static String paceLabel(GoalPace pace, {GoalType? goal}) => switch (pace) {
     GoalPace.mild => '0.25 kg a week',
     GoalPace.moderate => '0.5 kg a week',
-    GoalPace.steady => '0.5 kg a week (capped)',
+    GoalPace.steady =>
+      goal == GoalType.weightGain ? '0.75 kg a week' : '0.5 kg a week (capped)',
   };
 
   // ------------------------------------------------------------ safety gate

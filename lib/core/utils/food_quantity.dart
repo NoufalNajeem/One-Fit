@@ -39,8 +39,9 @@ abstract final class FoodQuantity {
   static const _notUnits = {'g', 'kg', 'ml', 'l', 'oz'};
 
   // "2 eggs", "2 large eggs", "1 piece": size words before the unit are skipped.
+  // "1/2 cup" and "1 1/2 cups" are read as 0.5 and 1.5, not "2 cup".
   static final _lead = RegExp(
-    r'(\d+(?:\.\d+)?)\s*(?:(?:large|medium|small|whole)\s+)*([A-Za-z][A-Za-z\-]*)',
+    r'(\d+\s+\d+\s*/\s*\d+|\d+\s*/\s*\d+|\d+(?:\.\d+)?)\s*(?:(?:large|medium|small|whole)\s+)*([A-Za-z][A-Za-z\-]*)',
   );
 
   /// Finds the first "number unit" pair in the label's parentheses or start
@@ -54,7 +55,7 @@ abstract final class FoodQuantity {
     }
     for (final text in candidates) {
       for (final m in _lead.allMatches(text)) {
-        final n = double.tryParse(m.group(1)!);
+        final n = parseAmount(m.group(1)!);
         final unit = m.group(2)!.toLowerCase();
         if (n == null || n <= 0 || _notUnits.contains(unit)) continue;
         // "large", "medium" etc. describe size, not a unit.
@@ -74,6 +75,32 @@ abstract final class FoodQuantity {
   static double? servingsForGrams(double grams, double servingGrams) {
     if (grams <= 0 || servingGrams <= 0) return null;
     return (grams / servingGrams).clamp(0.05, 50.0).toDouble();
+  }
+
+  /// Reads an amount the person typed: "0.25", ".25", "0,25", "1/4",
+  /// "1 1/2", "½", "1½". Null when it is not a positive number.
+  static double? parseAmount(String raw) {
+    var t = raw.trim().replaceAll(',', '.');
+    if (t.isEmpty) return null;
+    const vulgar = {'½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3'};
+    vulgar.forEach((k, v) => t = t.replaceAll(k, ' $v'));
+    t = t.trim();
+    final mixed = RegExp(r'^(\d+)\s+(\d+)\s*/\s*(\d+)$').firstMatch(t);
+    final frac = RegExp(r'^(\d*\.?\d+)\s*/\s*(\d*\.?\d+)$').firstMatch(t);
+    double? v;
+    if (mixed != null) {
+      final d = double.parse(mixed.group(3)!);
+      if (d == 0) return null;
+      v = double.parse(mixed.group(1)!) + double.parse(mixed.group(2)!) / d;
+    } else if (frac != null) {
+      final d = double.parse(frac.group(2)!);
+      if (d == 0) return null;
+      v = double.parse(frac.group(1)!) / d;
+    } else {
+      v = double.tryParse(t);
+    }
+    if (v == null || v.isNaN || v <= 0) return null;
+    return v;
   }
 
   /// Compact number text: 1 -> "1", 1.5 -> "1.5", 0.7333 -> "0.73".

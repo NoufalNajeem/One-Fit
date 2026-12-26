@@ -8,6 +8,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/recomp_calculator.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 Future<void> showBodyMeasurementSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -139,7 +140,7 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
     Navigator.of(context).pop();
     messenger
       ..clearSnackBars()
-      ..showSnackBar(const SnackBar(content: Text('Measurements saved')));
+      ..showSnackBar(fitSnackBar(content: Text('Measurements saved')));
   }
 
   Widget _input(_Field f) {

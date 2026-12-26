@@ -259,7 +259,13 @@ void main() {
 
         await tester.ensureVisible(find.text('Save changes'));
         await tester.tap(find.text('Save changes'));
-        await settle(tester);
+        // Not settled: the message bar counts down 3 s and then goes.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 60)),
+        );
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 150));
+        }
 
         final p = c.read(userProfileProvider);
         expect(p.name, 'Noufal Najeem');
@@ -315,10 +321,8 @@ void main() {
     ) async {
       final c = await pump(tester, const EditProfileScreen());
       expect(find.text('Goal weight'), findsOneWidget);
-      await tester.ensureVisible(
-        find.widgetWithText(ChoiceChip, 'Maintain weight'),
-      );
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Maintain weight'));
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Maintain'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Maintain'));
       await tester.pumpAndSettle();
       expect(find.text('Goal weight'), findsNothing);
       expect(find.text('Pace'), findsNothing);

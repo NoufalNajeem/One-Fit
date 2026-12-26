@@ -1,23 +1,15 @@
 import 'package:fit_one/core/widgets/name_field.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
-/// Types [value] into the [NameField] called [label]: taps it, types in the
-/// pop-up and presses Done.
+/// Types [value] into the [NameField] called [label] and closes the keyboard.
 Future<void> setName(WidgetTester tester, String label, String value) async {
-  final field = find.byWidgetPredicate(
-    (w) => w is NameField && w.label == label,
+  final field = find.descendant(
+    of: find.byWidgetPredicate((w) => w is NameField && w.label == label),
+    matching: find.byType(TextField),
   );
   await tester.ensureVisible(field);
-  await tester.tap(field);
-  await tester.pumpAndSettle();
-  await tester.enterText(
-    find.descendant(
-      of: find.byType(AlertDialog),
-      matching: find.byType(TextField),
-    ),
-    value,
-  );
-  await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+  await tester.enterText(field, value);
+  await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();
 }

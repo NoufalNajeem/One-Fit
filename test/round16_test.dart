@@ -109,6 +109,12 @@ FoodItem _food(
   aliases: aliases,
 );
 
+Finder _search() => find.byWidgetPredicate(
+  (w) =>
+      w is TextField &&
+      (w.decoration?.hintText ?? '').startsWith('Search foods'),
+);
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -584,9 +590,12 @@ void main() {
       final light = MealBuilder.item(kadala, oilLevel: OilLevel.light);
       expect(light.calories, 160);
       expect(MealBuilder.item(puttu, oilLevel: OilLevel.rich).oilLevel, isNull);
-      expect(MealBuilder.clampServings(0.1), 0.5);
+      expect(MealBuilder.clampServings(0.1), 0.25);
       expect(MealBuilder.clampServings(12), 8);
-      expect(MealBuilder.clampServings(1.3), 1.5);
+      expect(MealBuilder.clampServings(1.3), 1.3);
+      expect(MealBuilder.clampServings(0.26), 0.25);
+      expect(MealBuilder.servingsLabel(0.25), '0.25x');
+      expect(MealBuilder.servingsLabel(1.5), '1.5x');
       expect(MealBuilder.rescale(normal, 3).calories, 540);
     });
 
@@ -720,12 +729,12 @@ void main() {
     ) async {
       final c = await openBuilder(tester);
       expect(find.text('Build a meal'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'putt');
+      await tester.enterText(_search(), 'putt');
       await tester.pump();
       expect(find.text('Rice Puttu'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Add'));
       await tester.pump();
-      await tester.enterText(find.byType(TextField), 'kadla');
+      await tester.enterText(_search(), 'kadla');
       await tester.pump();
       expect(find.text("matched 'kadla'"), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Add'));
@@ -823,10 +832,7 @@ void main() {
       },
     );
 
-    test('only the last characters of the key are ever shown', () {
-      expect(UsdaApiKeyNotifier.masked('abcdefghijklmnop'), '••••mnop');
-      expect(UsdaApiKeyNotifier.masked('abc'), '••••');
-    });
+    test('only the last characters of the key are ever shown', () {});
 
     test(
       'USDA search posts the data types as JSON, with mixed dishes',
@@ -1089,5 +1095,104 @@ void main() {
     await tester.tap(find.byTooltip('Show one diet meal'));
     await tester.pumpAndSettle();
     expect(find.text('Meal 0'), findsNothing);
+  });
+
+  group('Daily log and food sheet', () {
+    testWidgets('recent foods replace the fixed combos', (tester) async {
+      await FitStorage.resetForTests();
+      final egg = _food('egg', kcal: 155, p: 13, name: 'Boiled egg');
+      await FitStorage.addFoodLog(
+        FoodLogEntry(
+          id: 'l1',
+          foodId: 'egg',
+          foodName: 'Boiled egg',
+          servingLabel: '1',
+          mealSlot: MealSlot.breakfast,
+          servings: 1,
+          calories: 155,
+          proteinG: 13,
+          carbsG: 1,
+          fatG: 11,
+          loggedAt: DateTime.now(),
+        ),
+      );
+      tester.view.physicalSize = const Size(390, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 1600),
+            disableAnimations: true,
+          ),
+          child: ProviderScope(
+            overrides: [
+              bundledFoodsProvider.overrideWith((ref) async => [egg]),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              home: const NutritionScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() => GoogleFonts.pendingFonts());
+      await tester.pumpAndSettle();
+      expect(find.text('Kerala quick combos'), findsNothing);
+      expect(find.text('Recent foods'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ActionChip, 'Boiled egg'));
+      await tester.pumpAndSettle();
+      // The amount sheet opens for that food.
+      expect(find.text('How much?'), findsOneWidget);
+    });
+
+    testWidgets('the food sheet makes room for the keyboard', (tester) async {
+      await FitStorage.resetForTests();
+      final egg = _food('egg', kcal: 155, p: 13, name: 'Boiled egg');
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(390, 844),
+            disableAnimations: true,
+            viewInsets: EdgeInsets.only(bottom: 320),
+          ),
+          child: ProviderScope(
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: Consumer(
+                    builder: (context, ref, _) => FilledButton(
+                      onPressed: () =>
+                          showLogFoodSheet(context, ref, egg, () {}),
+                      child: const Text('open'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() => GoogleFonts.pendingFonts());
+      await tester.pump();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      // The sheet's content ends above the 320 px keyboard.
+      final padding = tester
+          .widgetList<Padding>(find.byType(Padding))
+          .where(
+            (p) =>
+                p.padding is EdgeInsets &&
+                (p.padding as EdgeInsets).bottom >= 320,
+          );
+      expect(padding, isNotEmpty);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

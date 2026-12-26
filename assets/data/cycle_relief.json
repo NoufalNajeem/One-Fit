@@ -1,0 +1,436 @@
+{
+  "phases": [
+    {
+      "phase": "menstrual",
+      "summary": "Your period. Energy is often lower in the first days, and cramps are common.",
+      "training": "Listen to your body: walking, stretching or yoga are great. If you feel fine, normal training is safe; lighten heavy lifts on crampy days.",
+      "nutrition": "Iron foods with vitamin C (greens with lemon, fish, eggs), warm fluids, and magnesium (seeds, dark chocolate)."
+    },
+    {
+      "phase": "follicular",
+      "summary": "After your period, energy and mood often rise.",
+      "training": "A good time to push: progress weights, try new skills or a harder session.",
+      "nutrition": "Balanced meals with protein at each meal to fuel harder training."
+    },
+    {
+      "phase": "ovulatory",
+      "summary": "Around the middle of your cycle. Many feel strong and energetic.",
+      "training": "Strength often feels good; warm up well and keep good form on big lifts.",
+      "nutrition": "Keep protein high and stay hydrated, especially in hot weather."
+    },
+    {
+      "phase": "luteal",
+      "summary": "The second half of the cycle. Some notice cravings, bloating or tiredness before the period.",
+      "training": "Moderate sessions work well; add walks and mobility if you feel heavy or tired.",
+      "nutrition": "Fibre, potassium and calcium (oats, banana, curd) can help with bloating and cravings; keep salt and sugar moderate."
+    }
+  ],
+  "foods": [
+    {
+      "id": "ginger_jeera_water",
+      "name": "Warm ginger or jeera water",
+      "serving": "1 cup (240 ml)",
+      "kcal": 5,
+      "proteinG": 0,
+      "carbsG": 1,
+      "fatG": 0,
+      "nutrients": [
+        "Warm fluid",
+        "Ginger"
+      ],
+      "why": "Warm fluids are soothing, and small studies found ginger may ease period pain for some people. Sip slowly; skip if it upsets your stomach.",
+      "kerala": true
+    },
+    {
+      "id": "cheera_thoran_lemon",
+      "name": "Cheera (spinach) thoran with lemon",
+      "serving": "1 katori (100 g)",
+      "kcal": 115,
+      "proteinG": 3.5,
+      "carbsG": 6,
+      "fatG": 9,
+      "nutrients": [
+        "Iron",
+        "Vitamin C",
+        "Magnesium",
+        "Fibre"
+      ],
+      "why": "Leafy greens give iron and magnesium; a squeeze of lemon (vitamin C) helps the body take up the iron lost in a period.",
+      "kerala": true
+    },
+    {
+      "id": "spinach_boiled",
+      "name": "Spinach, boiled",
+      "foodId": "spinach_cooked",
+      "serving": "180 g (1 cup)",
+      "kcal": 41,
+      "proteinG": 5.3,
+      "carbsG": 6.8,
+      "fatG": 0.5,
+      "nutrients": [
+        "Iron",
+        "Magnesium",
+        "Folate"
+      ],
+      "why": "An easy iron and magnesium top-up; pair with lemon, tomato or amla for vitamin C.",
+      "kerala": false
+    },
+    {
+      "id": "banana",
+      "name": "Banana",
+      "foodId": "banana_medium",
+      "serving": "118 g (1 medium)",
+      "kcal": 105,
+      "proteinG": 1.3,
+      "carbsG": 27.0,
+      "fatG": 0.4,
+      "nutrients": [
+        "Potassium",
+        "Vitamin B6"
+      ],
+      "why": "Potassium helps balance fluid, which can ease a bloated feeling.",
+      "kerala": false
+    },
+    {
+      "id": "curd",
+      "name": "Curd (thairu)",
+      "foodId": "kerala_curd_cup",
+      "serving": "1 cup (150 g)",
+      "kcal": 97,
+      "proteinG": 5.2,
+      "carbsG": 6.8,
+      "fatG": 5.4,
+      "nutrients": [
+        "Calcium",
+        "Protein",
+        "Probiotics"
+      ],
+      "why": "Calcium and protein; curd with banana makes a light snack on low-appetite days.",
+      "kerala": true
+    },
+    {
+      "id": "sardines_canned",
+      "name": "Sardines",
+      "foodId": "sardines_canned",
+      "serving": "92 g (1 can)",
+      "kcal": 191,
+      "proteinG": 22.6,
+      "carbsG": 0.0,
+      "fatG": 10.5,
+      "nutrients": [
+        "Omega-3",
+        "Iron",
+        "Vitamin D",
+        "Calcium"
+      ],
+      "why": "Oily fish give omega-3 fats, which some studies link with milder period cramps.",
+      "kerala": false
+    },
+    {
+      "id": "mathi_fry",
+      "name": "Mathi (sardine) fry",
+      "foodId": "kerala_mathi_fry",
+      "serving": "2 medium sardines (100 g)",
+      "kcal": 208,
+      "proteinG": 20.5,
+      "carbsG": 2.2,
+      "fatG": 13.0,
+      "nutrients": [
+        "Omega-3",
+        "Iron",
+        "Protein"
+      ],
+      "why": "A Kerala way to get omega-3; go easy on the oil and pair with a vegetable.",
+      "kerala": true
+    },
+    {
+      "id": "flaxseed",
+      "name": "Ground flaxseed",
+      "foodId": "flaxseed_ground",
+      "serving": "14 g (2 tbsp)",
+      "kcal": 75,
+      "proteinG": 2.6,
+      "carbsG": 4.0,
+      "fatG": 5.9,
+      "nutrients": [
+        "Omega-3 (ALA)",
+        "Fibre",
+        "Magnesium"
+      ],
+      "why": "Plant omega-3 and fibre; stir into curd, oats or a smoothie.",
+      "kerala": false
+    },
+    {
+      "id": "chia",
+      "name": "Chia seeds",
+      "foodId": "chia_seeds",
+      "serving": "28 g (2 tbsp)",
+      "kcal": 138,
+      "proteinG": 4.7,
+      "carbsG": 11.9,
+      "fatG": 8.7,
+      "nutrients": [
+        "Omega-3 (ALA)",
+        "Fibre",
+        "Calcium"
+      ],
+      "why": "Soak in water or milk; fibre helps if periods make you constipated.",
+      "kerala": false
+    },
+    {
+      "id": "dark_chocolate",
+      "name": "Dark chocolate (70%+)",
+      "foodId": "dark_chocolate_70",
+      "serving": "28 g (1 oz)",
+      "kcal": 170,
+      "proteinG": 2.2,
+      "carbsG": 13.0,
+      "fatG": 12.1,
+      "nutrients": [
+        "Magnesium",
+        "Iron"
+      ],
+      "why": "A small square gives magnesium and iron and satisfies a craving; it is calorie-dense, so keep it to one serving.",
+      "kerala": false
+    },
+    {
+      "id": "oats",
+      "name": "Oats",
+      "foodId": "rolled_oats_dry",
+      "serving": "40 g (1/2 cup)",
+      "kcal": 152,
+      "proteinG": 5.3,
+      "carbsG": 27.0,
+      "fatG": 2.6,
+      "nutrients": [
+        "Fibre",
+        "Magnesium",
+        "Iron"
+      ],
+      "why": "Slow carbs keep energy steady when tired; warm oats are comforting.",
+      "kerala": false
+    },
+    {
+      "id": "ragi_malt",
+      "name": "Ragi malt (ragi kanji)",
+      "foodId": "in_ragi_malt_ragi_kanji",
+      "serving": "1 glass (250 ml)",
+      "kcal": 150,
+      "proteinG": 4.0,
+      "carbsG": 28.0,
+      "fatG": 2.0,
+      "nutrients": [
+        "Calcium",
+        "Iron",
+        "Fibre"
+      ],
+      "why": "A warm Kerala and South Indian drink rich in calcium and iron.",
+      "kerala": true
+    },
+    {
+      "id": "almonds",
+      "name": "Soaked almonds",
+      "foodId": "almonds_raw",
+      "serving": "28 g (23 nuts)",
+      "kcal": 164,
+      "proteinG": 6.0,
+      "carbsG": 6.1,
+      "fatG": 14.2,
+      "nutrients": [
+        "Magnesium",
+        "Vitamin E"
+      ],
+      "why": "A handful gives magnesium; soaked almonds are easy to digest.",
+      "kerala": false
+    },
+    {
+      "id": "pumpkin_seeds",
+      "name": "Pumpkin seeds",
+      "foodId": "pumpkin_seeds",
+      "serving": "28 g (1 oz)",
+      "kcal": 163,
+      "proteinG": 8.5,
+      "carbsG": 4.2,
+      "fatG": 13.9,
+      "nutrients": [
+        "Magnesium",
+        "Iron",
+        "Zinc"
+      ],
+      "why": "One of the richest magnesium snacks; sprinkle on salad or curd.",
+      "kerala": false
+    },
+    {
+      "id": "herbal_tea",
+      "name": "Chamomile or tulsi tea",
+      "serving": "1 cup (240 ml)",
+      "kcal": 2,
+      "proteinG": 0,
+      "carbsG": 0.5,
+      "fatG": 0,
+      "nutrients": [
+        "Warm fluid",
+        "Caffeine-free"
+      ],
+      "why": "A warm, caffeine-free drink that can help you relax and sleep; evidence for pain relief is limited.",
+      "kerala": true
+    }
+  ],
+  "exercises": [
+    {
+      "id": "childs_pose",
+      "name": "Child's pose (Balasana)",
+      "target": "Lower back, hips",
+      "seconds": 60,
+      "inhaleSeconds": 4,
+      "exhaleSeconds": 6,
+      "poseId": "childs_pose",
+      "steps": [
+        "Kneel with big toes touching and knees apart.",
+        "Sit back towards your heels.",
+        "Walk your hands forward and rest your forehead on the mat or a pillow.",
+        "Let your belly soften between your thighs; breathe into your lower back."
+      ],
+      "comfortNote": "Place a pillow under your belly or forehead for comfort. Skip if your knees hurt."
+    },
+    {
+      "id": "cat_cow",
+      "name": "Cat-cow mobility",
+      "target": "Spine, lower back",
+      "seconds": 60,
+      "inhaleSeconds": 4,
+      "exhaleSeconds": 4,
+      "poseId": "cat_cow",
+      "steps": [
+        "Start on hands and knees: wrists under shoulders, knees under hips.",
+        "Inhale: let your belly drop and lift your chest (cow).",
+        "Exhale: round your back and tuck your chin (cat).",
+        "Move slowly with your breath."
+      ],
+      "comfortNote": "Keep the range small and smooth. Stop if any position gives sharp pain."
+    },
+    {
+      "id": "reclined_butterfly",
+      "name": "Reclined butterfly (Supta Baddha Konasana)",
+      "target": "Hips, inner thighs, pelvis",
+      "seconds": 90,
+      "inhaleSeconds": 4,
+      "exhaleSeconds": 6,
+      "poseId": "reclined_butterfly",
+      "steps": [
+        "Lie on your back.",
+        "Bring the soles of your feet together and let your knees fall open.",
+        "Rest one hand on your belly and one on your chest.",
+        "Breathe slowly into your belly."
+      ],
+      "comfortNote": "Support each knee with a pillow if your hips feel tight."
+    },
+    {
+      "id": "knees_to_chest",
+      "name": "Knees-to-chest rock",
+      "target": "Lower back",
+      "seconds": 45,
+      "inhaleSeconds": 4,
+      "exhaleSeconds": 4,
+      "poseId": "knees_to_chest",
+      "steps": [
+        "Lie on your back and hug both knees towards your chest.",
+        "Rock gently side to side, or in small circles.",
+        "Keep your shoulders and head relaxed on the floor."
+      ],
+      "comfortNote": "Hold behind your thighs instead of your knees if your knees are sore."
+    },
+    {
+      "id": "pelvic_tilt",
+      "name": "Pelvic tilts",
+      "target": "Lower back, belly",
+      "seconds": 60,
+      "inhaleSeconds": 4,
+      "exhaleSeconds": 4,
+      "poseId": "pelvic_tilt",
+      "steps": [
+        "Lie on your back with knees bent and feet flat.",
+        "Exhale: gently press your lower back into the floor.",
+        "Inhale: release back to a small natural curve.",
+        "Repeat slowly, 10 to 15 times."
+      ],
+      "comfortNote": "Keep it gentle; this should feel like a massage for the lower back, not effort."
+    },
+    {
+      "id": "seated_forward_fold",
+      "name": "Seated forward fold",
+      "target": "Hamstrings, lower back",
+      "seconds": 60,
+      "inhaleSeconds": 4,
+      "exhaleSeconds": 6,
+      "poseId": "seated_forward_fold",
+      "steps": [
+        "Sit with legs straight in front of you, knees soft.",
+        "Inhale and lengthen your spine.",
+        "Exhale and fold forward from the hips as far as is comfortable.",
+        "Rest your hands on your shins or feet."
+      ],
+      "comfortNote": "Bend your knees as much as you like. Skip if folding forward makes cramps worse."
+    },
+    {
+      "id": "easy_stroll",
+      "name": "Easy 10-minute stroll",
+      "target": "Whole body, circulation",
+      "seconds": 600,
+      "inhaleSeconds": 3,
+      "exhaleSeconds": 3,
+      "poseId": "easy_stroll",
+      "steps": [
+        "Walk at an easy pace where you can talk comfortably.",
+        "Let your arms swing loosely.",
+        "Breathe through your nose if you can.",
+        "Indoors is fine: walk around the house or on a balcony."
+      ],
+      "comfortNote": "Light activity can ease period pain for many people. Slow down or stop if you feel dizzy."
+    }
+  ],
+  "tips": [
+    {
+      "title": "Warm compress",
+      "text": "A hot water bottle or heat pad on your lower belly or back for 15 to 20 minutes can ease cramps. Wrap it in a cloth and never sleep on it."
+    },
+    {
+      "title": "Warm drinks and water",
+      "text": "Sip warm water, ginger or jeera water, or herbal tea through the day. Staying hydrated can ease bloating."
+    },
+    {
+      "title": "Gentle movement",
+      "text": "Light exercise such as walking, stretching or yoga can reduce period pain for many people. Even 10 minutes helps."
+    },
+    {
+      "title": "Sleep and rest",
+      "text": "Aim for 7 to 9 hours. Tiredness makes pain feel worse; a short nap or an earlier night is fine."
+    },
+    {
+      "title": "Pace yourself",
+      "text": "Lighter training on heavy days is normal, not a setback. Your strength comes back as energy returns."
+    },
+    {
+      "title": "Pain relief medicine",
+      "text": "Over-the-counter pain relief can help period pain. Ask a pharmacist or doctor what is right for you, especially if you have stomach, kidney or asthma problems."
+    },
+    {
+      "title": "A warm bath",
+      "text": "A warm bath or shower relaxes the muscles of the belly and back."
+    }
+  ],
+  "seeDoctor": [
+    "Period pain that stops you doing daily things, or gets worse over time.",
+    "Very heavy bleeding (soaking a pad or tampon every hour for several hours) or periods longer than 7 to 8 days.",
+    "Cycles that are often shorter than 21 or longer than 35 days, or a period more than a week late.",
+    "Bleeding between periods or after sex, fever, or pain that is sudden and severe.",
+    "You could be pregnant."
+  ],
+  "sources": [
+    "NHS: Period pain (nhs.uk/conditions/period-pain)",
+    "NHS: Heavy periods (nhs.uk/conditions/heavy-periods)",
+    "ACOG FAQ: Dysmenorrhea, Painful Periods",
+    "ACOG FAQ: Heavy Menstrual Bleeding",
+    "USDA FoodData Central (nutrient values via Fit One food list)"
+  ]
+}

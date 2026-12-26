@@ -11,6 +11,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../core/utils/diet_compatibility.dart';
 import '../../../core/utils/food_search.dart';
+import '../../../core/widgets/undo_snack_bar.dart';
 
 /// "Does it fit my diet?": search any food and see if it suits this diet.
 class DietFoodCheckCard extends StatelessWidget {
@@ -355,7 +356,7 @@ class _CheckDetail extends ConsumerWidget {
                       ScaffoldMessenger.of(context)
                         ..clearSnackBars()
                         ..showSnackBar(
-                          SnackBar(
+                          fitSnackBar(
                             content: Text(
                               'Added ${food.name} to ${slot.label}',
                             ),

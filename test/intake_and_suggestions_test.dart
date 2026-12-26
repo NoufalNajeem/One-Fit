@@ -34,7 +34,6 @@ void main() {
         fatG: plan.fatGrams - 5,
         plan: plan,
       );
-      expect(c.anyOver, isFalse);
       expect(c.message, isNull);
     });
 
@@ -74,7 +73,8 @@ void main() {
         fatG: 0,
         plan: plan,
       );
-      expect(pastTarget.anyOver, isFalse);
+      expect(pastTarget.proteinOverMaxG, 0);
+      expect(pastTarget.message, isNull);
 
       final pastMax = HealthCalculators.checkIntake(
         kcal: 0,
@@ -95,7 +95,7 @@ void main() {
         fatG: plan.fatGrams + 0.5,
         plan: plan,
       );
-      expect(c.anyOver, isFalse);
+      expect(c.message, isNull);
     });
   });
 

@@ -9,6 +9,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/widgets/water_fill.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 /// Phase 5 Water Tracker modal sheet:
 /// - Living animated WaterFill bottle
@@ -35,8 +36,9 @@ class _WaterTrackerSheetState extends ConsumerState<WaterTrackerSheet> {
     final messenger = ScaffoldMessenger.of(context);
     messenger.clearSnackBars();
     messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 5),
+      fitSnackBar(
+        persist: false,
+        duration: undoSnackBarDuration,
         content: Text(
           'Water logged (${UnitConverter.formatWater(amountMl, unitSystem)})',
         ),

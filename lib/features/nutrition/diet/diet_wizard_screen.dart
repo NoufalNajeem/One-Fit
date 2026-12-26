@@ -56,7 +56,7 @@ class _DietWizardScreenState extends ConsumerState<DietWizardScreen> {
         ? profile.goalPace
         : advice.pace;
     _meals = init?.mealsPerDay ?? 4;
-    _pattern = init?.pattern ?? DietPattern.nonveg;
+    _pattern = init?.pattern ?? profile.eats;
     _avoid = {...?init?.avoid};
     _favs = {...?init?.favouriteIds};
   }
@@ -399,11 +399,7 @@ class _DietWizardScreenState extends ConsumerState<DietWizardScreen> {
             children: [
               for (final g in GoalType.values)
                 ChoiceChip(
-                  label: Text(switch (g) {
-                    GoalType.lose => 'Lose weight',
-                    GoalType.maintain => 'Maintain weight',
-                    GoalType.gain => 'Gain weight',
-                  }),
+                  label: Text(g.short),
                   selected: goal == g,
                   onSelected: (_) => setState(() => _goal = g),
                 ),
@@ -418,7 +414,9 @@ class _DietWizardScreenState extends ConsumerState<DietWizardScreen> {
             spacing: Gap.xs,
             runSpacing: Gap.xs,
             children: [
-              for (final p in DietPlanner.safePaces)
+              for (final p in DietPlanner.safePaces.where(
+                GoalPace.optionsFor(goal).contains,
+              ))
                 ChoiceChip(
                   label: Text(
                     '${DietPlanner.paceLabel(p)}'
@@ -711,7 +709,12 @@ class _DietWizardScreenState extends ConsumerState<DietWizardScreen> {
                 row('Goal', switch (goal) {
                   GoalType.maintain => 'Maintain weight',
                   GoalType.lose => 'Lose ${DietPlanner.paceLabel(_pace)}',
-                  GoalType.gain => 'Gain ${DietPlanner.paceLabel(_pace)}',
+                  GoalType.fatLoss =>
+                    'Lose fat, ${DietPlanner.paceLabel(_pace)}',
+                  GoalType.gain =>
+                    'Gain muscle, ${DietPlanner.paceLabel(_pace)}',
+                  GoalType.weightGain =>
+                    'Gain weight, ${DietPlanner.paceLabel(_pace, goal: goal)}',
                 }),
                 row(
                   'Calories',

@@ -63,62 +63,6 @@ final popularFoodsProvider = Provider<List<FoodItem>>((ref) {
   return allFoods.take(12).toList();
 });
 
-const List<FoodCombo> keralaFoodCombos = [
-  FoodCombo(
-    id: 'combo_puttu_kadala',
-    name: 'Puttu + kadala curry',
-    subtitle: 'Complementary cereal & chickpea breakfast',
-    mealSlot: MealSlot.breakfast,
-    itemIds: ['kerala_rice_puttu', 'kerala_kadala_curry'],
-  ),
-  FoodCombo(
-    id: 'combo_appam_stew',
-    name: 'Appam + veg stew',
-    subtitle: '2 appams with coconut milk vegetable stew',
-    mealSlot: MealSlot.breakfast,
-    itemIds: ['kerala_appam', 'kerala_appam', 'kerala_veg_stew'],
-  ),
-  FoodCombo(
-    id: 'combo_appam_egg_roast',
-    name: 'Appam + egg roast',
-    subtitle: '2 appams with complete protein egg roast',
-    mealSlot: MealSlot.breakfast,
-    itemIds: ['kerala_appam', 'kerala_appam', 'kerala_egg_roast'],
-  ),
-  FoodCombo(
-    id: 'combo_rice_meen_thoran',
-    name: 'Matta rice + meen curry + thoran',
-    subtitle: 'Balanced Kerala lunch with complete fish protein',
-    mealSlot: MealSlot.lunch,
-    itemIds: [
-      'kerala_matta_rice',
-      'kerala_meen_curry',
-      'kerala_cabbage_thoran',
-    ],
-  ),
-  FoodCombo(
-    id: 'combo_kappa_meen',
-    name: 'Kappa + meen curry',
-    subtitle: 'Boiled tapioca with spicy Kerala fish curry',
-    mealSlot: MealSlot.dinner,
-    itemIds: ['kerala_kappa_boiled', 'kerala_meen_curry'],
-  ),
-  FoodCombo(
-    id: 'combo_parotta_beef',
-    name: 'Parotta + beef ularthiyathu',
-    subtitle: '1 parotta with roasted Kerala beef',
-    mealSlot: MealSlot.dinner,
-    itemIds: ['kerala_malabar_parotta', 'kerala_beef_ularthiyathu'],
-  ),
-  FoodCombo(
-    id: 'combo_sadya',
-    name: 'Kerala sadya plate',
-    subtitle: 'Traditional feast plate with rice, parippu, avial & payasam',
-    mealSlot: MealSlot.lunch,
-    itemIds: ['kerala_sadya_plate'],
-  ),
-];
-
 final completeProteinSummaryProvider = Provider<CompleteProteinSummary>((ref) {
   final logs = ref.watch(foodLogProvider);
   final allFoods = ref.watch(allFoodsProvider).value ?? const [];
@@ -148,6 +92,8 @@ final dailyTipProvider = Provider<DailyTip?>((ref) {
 });
 
 final recentFoodsProvider = Provider<List<FoodItem>>((ref) {
+  // Refresh when today's log changes, so a food just logged moves to front.
+  ref.watch(foodLogProvider);
   final allFoods = ref.watch(allFoodsProvider).value ?? const [];
   if (allFoods.isEmpty) return const [];
   final byId = {for (final f in allFoods) f.id: f};
@@ -158,7 +104,7 @@ final recentFoodsProvider = Provider<List<FoodItem>>((ref) {
     if (seen.add(log.foodId)) {
       final item = byId[log.foodId];
       if (item != null) result.add(item);
-      if (result.length >= 6) break;
+      if (result.length >= 10) break;
     }
   }
   return result;

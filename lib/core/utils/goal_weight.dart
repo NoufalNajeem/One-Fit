@@ -40,12 +40,19 @@ abstract final class GoalWeight {
     switch (goal) {
       case GoalType.maintain:
         return null;
+      case GoalType.fatLoss:
+        // Losing fat while keeping muscle moves the scale less.
+        return _downTo(weightKg - 3, weightKg, heightCm);
+      case GoalType.weightGain:
+        // Underweight: up to a BMI of about 20; else about 5 kg up.
+        final healthy = 20 * math.pow(heightCm / 100, 2).toDouble();
+        final target = weightKg < minHealthyKg(heightCm)
+            ? math.max(healthy, weightKg + 3)
+            : weightKg + 5;
+        final ceiling = math.max(upperHealthyKg(heightCm), weightKg + 1);
+        return _round(math.min(target, ceiling));
       case GoalType.lose:
-        final target = weightKg - 5;
-        final floor = minHealthyKg(heightCm);
-        final value = math.max(target, floor);
-        // Already near or under the floor: nothing sensible to lose.
-        return value < weightKg ? _round(value) : _round(weightKg - 1);
+        return _downTo(weightKg - 5, weightKg, heightCm);
       case GoalType.gain:
         final target = weightKg + 4;
         final ceiling = math.max(upperHealthyKg(heightCm), weightKg + 1);
@@ -54,6 +61,15 @@ abstract final class GoalWeight {
   }
 
   static double _round(double kg) => (kg * 2).roundToDouble() / 2;
+
+  /// [target], but never under a healthy BMI (rounded up to the next half
+  /// kilo so it stays valid). Null when there is nothing healthy to lose:
+  /// the person is at or under BMI 18.5 already.
+  static double? _downTo(double target, double weightKg, double heightCm) {
+    final floor = (minHealthyKg(heightCm) * 2).ceilToDouble() / 2;
+    final value = math.max(_round(target), floor);
+    return value < weightKg ? value : null;
+  }
 
   static GoalWeightCheck check({
     required GoalType goal,
@@ -67,10 +83,16 @@ abstract final class GoalWeight {
       case GoalType.maintain:
         return const GoalWeightCheck();
       case GoalType.lose:
+      case GoalType.fatLoss:
+        if (currentKg / (h * h) < 18.5 ||
+            currentKg <= (minHealthyKg(heightCm) * 2).ceilToDouble() / 2) {
+          return const GoalWeightCheck(
+            error: 'You are at or under the lowest healthy weight (BMI 18.5), so losing weight is not advised. Choose Maintain, Gain muscle or Gain weight.',
+          );
+        }
         if (goalKg >= currentKg) {
           return const GoalWeightCheck(
-            error:
-                'For fat loss, the goal weight must be below your weight now.',
+            error: 'To lose weight or fat, the goal weight must be below your weight now.',
           );
         }
         if (bmi < 18.5) {
@@ -87,9 +109,16 @@ abstract final class GoalWeight {
         }
         return const GoalWeightCheck();
       case GoalType.gain:
+      case GoalType.weightGain:
         if (goalKg <= currentKg) {
           return const GoalWeightCheck(
-            error: 'For muscle gain, the goal weight must be above your weight now.',
+            error: 'To gain, the goal weight must be above your weight now.',
+          );
+        }
+        final nowBmi = currentKg / (h * h);
+        if (goal == GoalType.weightGain && nowBmi >= 25) {
+          return const GoalWeightCheck(
+            warning: 'Your BMI is already 25 or more. Gain muscle (smaller surplus, lifting) fits better.',
           );
         }
         if (bmi > 25) {
@@ -122,8 +151,8 @@ abstract final class GoalWeight {
     required double currentKg,
     required double goalKg,
   }) => switch (goal) {
-    GoalType.lose => currentKg <= goalKg + 0.05,
-    GoalType.gain => currentKg >= goalKg - 0.05,
+    GoalType.lose || GoalType.fatLoss => currentKg <= goalKg + 0.05,
+    GoalType.gain || GoalType.weightGain => currentKg >= goalKg - 0.05,
     GoalType.maintain => false,
   };
 

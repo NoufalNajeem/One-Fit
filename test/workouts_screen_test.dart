@@ -1,5 +1,8 @@
+import 'helpers/name_helpers.dart';
+
 import 'package:fit_one/core/models/fitness_models.dart';
 import 'package:fit_one/core/providers/catalog_providers.dart';
+import 'package:fit_one/core/providers/fit_providers.dart';
 import 'package:fit_one/core/storage/fit_storage.dart';
 import 'package:fit_one/core/theme/app_theme.dart';
 import 'package:fit_one/features/workouts/workouts_screen.dart';
@@ -71,25 +74,21 @@ void main() {
   }
 
   testWidgets(
-    'Start is a round button like the + on Today, and the header has three plain tabs',
+    'Plan has Start empty workout, the round Start button and three plain tabs',
     (tester) async {
       await pump(tester);
-      expect(find.byTooltip('Start workout'), findsOneWidget);
-      expect(find.text('Start'), findsOneWidget);
+      expect(find.text('Start empty workout'), findsOneWidget);
       expect(find.text('Plan'), findsOneWidget);
       expect(find.text('Exercises'), findsOneWidget);
       expect(find.text('History'), findsOneWidget);
-      // The old crowded controls are gone, and so is the app-bar button.
-      expect(find.byType(SegmentedButton<dynamic>), findsNothing);
-      expect(find.text('Start workout'), findsNothing);
-      expect(find.widgetWithText(FilledButton, 'Start workout'), findsNothing);
-
-      // 56 dp circle at the bottom right, where the + sits on Today.
+      // The small round Start button sits at the bottom right.
+      expect(find.byTooltip('Start workout'), findsOneWidget);
       final fab = tester.getRect(find.byType(FloatingActionButton));
       expect(fab.width, 56);
-      expect(fab.height, 56);
-      expect(fab.right, lessThanOrEqualTo(390));
       expect(fab.center.dx, greaterThan(300));
+      expect(find.byType(SegmentedButton<dynamic>), findsNothing);
+      final start = tester.getRect(find.text('Start empty workout'));
+      expect(start.top, lessThan(200));
       expect(tester.takeException(), isNull);
     },
   );
@@ -213,9 +212,19 @@ void main() {
       expect(find.text('Choose a split'), findsOneWidget);
       expect(find.text('Build my own'), findsOneWidget);
       expect(find.textContaining('Today:'), findsNothing);
-      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('Start empty workout'), findsOneWidget);
       expect(find.text('Starter splits'), findsOneWidget);
       expect(find.text('New routine'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('This week'),
+        200,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      expect(find.text('This week'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -240,6 +249,8 @@ void main() {
     await pump(tester);
     await tester.tap(find.text('New routine'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Add exercises').first);
+    await tester.pumpAndSettle();
     expect(find.byType(MuscleFilterChips), findsOneWidget);
     expect(find.text('All parts'), findsOneWidget);
 
@@ -250,12 +261,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final tiles = tester
-        .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+    // Each result card shows "muscle · equipment · level".
+    final subtitles = tester
+        .widgetList<Text>(find.textContaining(' · '))
+        .map((t) => t.data!)
         .toList();
-    expect(tiles, isNotEmpty);
-    for (final t in tiles) {
-      expect((t.subtitle! as Text).data, endsWith('Legs'));
+    expect(subtitles, isNotEmpty);
+    for (final sub in subtitles) {
+      expect(sub, startsWith('Legs · '));
     }
 
     await tester.enterText(
@@ -290,5 +303,47 @@ void main() {
     await tester.tap(find.textContaining('Legs').first);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a saved routine can be edited and keeps its id', (tester) async {
+    await pump(tester, size: const Size(390, 2400));
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(WorkoutsScreen)),
+    );
+    final ids = library
+        .where((e) => e.category == WorkoutCategory.gym)
+        .take(2)
+        .map((e) => e.id)
+        .toList();
+    await tester.runAsync(
+      () => c
+          .read(routinesProvider.notifier)
+          .saveRoutine(
+            WorkoutRoutine(
+              id: 'r1',
+              name: 'Pull/Monday',
+              exerciseIds: ids,
+              weekdays: const [1],
+              preferredHour: 18,
+              preferredMinute: 0,
+              createdAt: DateTime(2026, 12, 1),
+              completedCount: 3,
+            ),
+          ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit routine'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit routine'), findsOneWidget);
+    await setName(tester, 'Routine name', 'Pull day');
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save changes'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    final r = c.read(routinesProvider).firstWhere((r) => r.id == 'r1');
+    expect(r.name, 'Pull day');
+    expect(r.exerciseIds, ids);
+    expect(r.completedCount, 3);
   });
 }

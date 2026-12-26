@@ -12,6 +12,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/day_summary.dart';
 import '../../core/utils/haptics.dart';
 import '../../core/utils/unit_converter.dart';
+import 'energy_balance_view.dart';
 
 /// The single "Daily summary" row on Today. Tapping it opens
 /// [DailySummaryScreen].
@@ -40,7 +41,7 @@ class DailySummaryCard extends StatelessWidget {
         ),
         title: Text('Daily summary', style: text.titleMedium),
         subtitle: Text(
-          'Steps, calories, macros, water and workouts. Look back 7 days.',
+          'Calorie deficit or surplus by day, week and month, plus steps, macros, water and workouts.',
           style: text.bodyMedium,
         ),
         trailing: const Icon(LucideIcons.chevronRight, size: 18),
@@ -58,15 +59,22 @@ class DailySummaryCard extends StatelessWidget {
 /// Whole-day summary with a picker for today and the six days before it
 /// (one week of history).
 class DailySummaryScreen extends ConsumerStatefulWidget {
-  const DailySummaryScreen({super.key});
+  const DailySummaryScreen({super.key, this.initialView = SummaryView.day});
+
+  /// Day, Week or Month (Kai opens Week or Month straight away).
+  final SummaryView initialView;
 
   @override
   ConsumerState<DailySummaryScreen> createState() => _DailySummaryScreenState();
 }
 
+/// Which view the Daily summary opens on.
+enum SummaryView { day, week, month }
+
 class _DailySummaryScreenState extends ConsumerState<DailySummaryScreen> {
   /// 0 = today, 1 = yesterday ... 6 = six days ago.
   int _offset = 0;
+  late SummaryView _view = widget.initialView;
 
   @override
   Widget build(BuildContext context) {
@@ -79,23 +87,49 @@ class _DailySummaryScreenState extends ConsumerState<DailySummaryScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, Gap.huge),
         children: [
-          _DayPicker(
-            days: days,
-            selected: _offset,
-            onSelected: (i) {
+          // Day, week or month: the week and month show the calorie
+          // balance added up.
+          SegmentedButton<SummaryView>(
+            segments: const [
+              ButtonSegment(value: SummaryView.day, label: Text('Day')),
+              ButtonSegment(value: SummaryView.week, label: Text('Week')),
+              ButtonSegment(value: SummaryView.month, label: Text('Month')),
+            ],
+            selected: {_view},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) {
               Haptics.selection();
-              setState(() => _offset = i);
+              setState(() => _view = s.first);
             },
           ),
           const SizedBox(height: Gap.md),
-          Text(
-            _offset == 0
-                ? 'Today, ${DateFormat.MMMMd().format(day)}'
-                : DateFormat.MMMMEEEEd().format(day),
-            style: text.titleLarge,
-          ),
-          const SizedBox(height: Gap.md),
-          _SummaryBody(day: day, isToday: _offset == 0),
+          if (_view == SummaryView.day) ...[
+            _DayPicker(
+              days: days,
+              selected: _offset,
+              onSelected: (i) {
+                Haptics.selection();
+                setState(() => _offset = i);
+              },
+            ),
+            const SizedBox(height: Gap.md),
+            Text(
+              _offset == 0
+                  ? 'Today, ${DateFormat.MMMMd().format(day)}'
+                  : DateFormat.MMMMEEEEd().format(day),
+              style: text.titleLarge,
+            ),
+            const SizedBox(height: Gap.md),
+            DayBalanceCard(day: day),
+            _SummaryBody(day: day, isToday: _offset == 0),
+          ] else
+            PeriodBalanceView(
+              range: _view == SummaryView.week
+                  ? BalanceRange.week
+                  : BalanceRange.month,
+            ),
+          const SizedBox(height: Gap.xs),
+          const BalanceExplainer(),
         ],
       ),
     );
@@ -230,7 +264,6 @@ class _SummaryBody extends ConsumerWidget {
     );
     final eaten = s.caloriesEaten.round();
     final target = plan.targetCalories.round();
-    final net = s.netCalories;
 
     String grams(double v) => '${numFmt.format(v.round())} g';
 
@@ -283,15 +316,10 @@ class _SummaryBody extends ConsumerWidget {
               color: eaten > target ? colors.error : fit.calories,
             ),
             _SummaryRow(
-              label: 'Burned',
+              label: 'Active burn',
               value: '${numFmt.format(s.burned.total)} kcal',
               note:
-                  'walking ${numFmt.format(s.burned.stepsKcal)} · workouts ${numFmt.format(s.burned.workoutKcal)}',
-            ),
-            _SummaryRow(
-              label: 'Net',
-              value: '${net > 0 ? '+' : ''}${numFmt.format(net)} kcal',
-              note: 'eaten minus burned',
+                  'Walking ${numFmt.format(s.burned.stepsKcal)}, workouts ${numFmt.format(s.burned.workoutKcal)}. The full balance is at the top.',
             ),
             _SummaryRow(label: 'Meals logged', value: '${s.meals}'),
           ],

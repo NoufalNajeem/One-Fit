@@ -53,13 +53,16 @@ Future<DietFood?> showDietFoodPicker(
     useSafeArea: true,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _PickerSheet(
-      catalog: catalog,
-      prefs: prefs,
-      slot: slot,
-      startRole: startRole,
-      recommended: recommended,
-      recommendedTitle: recommendedTitle,
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+      child: _PickerSheet(
+        catalog: catalog,
+        prefs: prefs,
+        slot: slot,
+        startRole: startRole,
+        recommended: recommended,
+        recommendedTitle: recommendedTitle,
+      ),
     ),
   );
 }

@@ -12,13 +12,14 @@ import '../../core/utils/recomp_calculator.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/widgets/value_adjuster.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 /// The goal a profile is working toward, for check-in purposes.
 BodyGoal checkInGoalFor(UserProfile profile) =>
     profile.bodyGoal ??
     switch (profile.goalType) {
-      GoalType.lose => BodyGoal.cut,
-      GoalType.gain => BodyGoal.leanBulk,
+      GoalType.lose || GoalType.fatLoss => BodyGoal.cut,
+      GoalType.gain || GoalType.weightGain => BodyGoal.leanBulk,
       GoalType.maintain => BodyGoal.recomp,
     };
 
@@ -118,7 +119,7 @@ class GoalWeightCard extends ConsumerWidget {
                   ScaffoldMessenger.of(context)
                     ..clearSnackBars()
                     ..showSnackBar(
-                      const SnackBar(
+                      fitSnackBar(
                         content: Text('Now on maintenance. Nice work.'),
                       ),
                     );
@@ -184,7 +185,7 @@ class _GoalWeightSheetState extends ConsumerState<_GoalWeightSheet> {
       goalKg: _goalKg,
       heightCm: profile.heightCm,
     );
-    final lose = profile.goalType == GoalType.lose;
+    final lose = profile.goalType.losing;
     final min = lose
         ? (GoalWeight.minHealthyKg(profile.heightCm) - 5).clamp(30.0, 300.0)
         : profile.weightKg + 0.5;
@@ -365,7 +366,7 @@ class WeeklyCheckInCard extends ConsumerWidget {
                   ScaffoldMessenger.of(context)
                     ..clearSnackBars()
                     ..showSnackBar(
-                      SnackBar(
+                      fitSnackBar(
                         content: Text(
                           'Daily target is now '
                           '${NumberFormat.decimalPattern().format(plan.targetCalories.round())} kcal',

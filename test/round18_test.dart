@@ -162,11 +162,18 @@ void main() {
       );
       expect(toGain.bodyGoal, BodyGoal.leanBulk);
       expect(toGain.goalPace, GoalPace.moderate);
+      // Lose fat is the Recomp cut; plain Lose weight has no Recomp goal.
+      final toFatLoss = ProfileEdit.normalise(
+        toGain,
+        toGain.copyWith(goalType: GoalType.fatLoss),
+      );
+      expect(toFatLoss.bodyGoal, BodyGoal.cut);
+      expect(toFatLoss.goalPace, GoalPace.moderate);
       final toLose = ProfileEdit.normalise(
         toGain,
         toGain.copyWith(goalType: GoalType.lose),
       );
-      expect(toLose.bodyGoal, BodyGoal.cut);
+      expect(toLose.bodyGoal, isNull);
       final toKeep = ProfileEdit.normalise(
         toGain,
         toGain.copyWith(goalType: GoalType.maintain),
@@ -343,8 +350,8 @@ void main() {
       );
       await tester.runAsync(() => GoogleFonts.pendingFonts());
       await tester.pumpAndSettle();
-      expect(find.textContaining('Hi Noufal'), findsOneWidget);
-      await tester.tap(find.text("Today's summary"));
+      expect(find.textContaining('Noufal! 👋'), findsOneWidget);
+      await tester.tap(find.text('Today'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Here is your day'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'water');

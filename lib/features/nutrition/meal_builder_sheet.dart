@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,8 +9,10 @@ import '../../core/providers/fit_providers.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/food_search.dart';
+import '../../core/utils/food_quantity.dart';
 import '../../core/utils/meal_builder.dart';
 import '../../core/widgets/name_field.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 /// Opens the meal builder. With [editing] it edits that saved diet meal;
 /// otherwise it starts empty on [slot] (default: the meal for this hour).
@@ -70,9 +73,29 @@ class _MealBuilderSheetState extends ConsumerState<MealBuilderSheet> {
 
   bool get _isEditing => widget.editing != null;
 
+  final _nameFocus = FocusNode();
+  final _searchFocus = FocusNode();
+
+  // Keeps the same search box when the fields above it hide for the
+  // keyboard, so it keeps focus and the keyboard stays open.
+  final _searchKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _nameFocus.addListener(_refresh);
+    _searchFocus.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -98,7 +121,7 @@ class _MealBuilderSheetState extends ConsumerState<MealBuilderSheet> {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
-        SnackBar(
+        fitSnackBar(
           duration: const Duration(milliseconds: 1200),
           content: Text('Added ${food.name}'),
         ),
@@ -137,7 +160,7 @@ class _MealBuilderSheetState extends ConsumerState<MealBuilderSheet> {
     final name = _name.text.trim();
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      fitSnackBar(
         content: Text(
           'Logged ${name.isEmpty ? '$count ${count == 1 ? 'food' : 'foods'}' : name} to ${_slot.label.toLowerCase()}',
         ),
@@ -169,7 +192,7 @@ class _MealBuilderSheetState extends ConsumerState<MealBuilderSheet> {
     if (!mounted) return;
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      fitSnackBar(
         content: Text(
           _isEditing
               ? 'Saved changes to $name'
@@ -194,6 +217,11 @@ class _MealBuilderSheetState extends ConsumerState<MealBuilderSheet> {
       cuisinePreference: pref,
     ).take(80).toList();
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // With the keyboard up, show only what is being typed in: the name,
+    // the search and its results, or a food's amount in the list below.
+    final naming = keyboardOpen && _nameFocus.hasFocus;
+    final searching = keyboardOpen && _searchFocus.hasFocus;
+    final editingAmount = keyboardOpen && !naming && !searching;
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -209,10 +237,11 @@ class _MealBuilderSheetState extends ConsumerState<MealBuilderSheet> {
                   _isEditing ? 'Edit diet meal' : 'Build a meal',
                   style: text.headlineMedium,
                 ),
-                if (!keyboardOpen) ...[
+                if (!searching && !editingAmount) ...[
                   const SizedBox(height: Gap.sm),
                   NameField(
                     controller: _name,
+                    focusNode: _nameFocus,
                     label: _isEditing
                         ? 'Meal name'
                         : 'Meal name (needed only to save)',
@@ -239,33 +268,38 @@ class _MealBuilderSheetState extends ConsumerState<MealBuilderSheet> {
                     ),
                   ),
                 ],
-                const SizedBox(height: Gap.xs),
-                TextField(
-                  textInputAction: TextInputAction.search,
-                  decoration: const InputDecoration(
-                    hintText: 'Search foods or Manglish (putt, meen kari...)',
-                    prefixIcon: Icon(LucideIcons.search),
+                if (!naming && !editingAmount) ...[
+                  const SizedBox(height: Gap.xs),
+                  TextField(
+                    key: _searchKey,
+                    focusNode: _searchFocus,
+                    onTapOutside: (_) => _searchFocus.unfocus(),
+                    textInputAction: TextInputAction.search,
+                    decoration: const InputDecoration(
+                      hintText: 'Search foods or Manglish (putt, meen kari...)',
+                      prefixIcon: Icon(LucideIcons.search),
+                    ),
+                    onChanged: (v) => setState(() => _query = v),
                   ),
-                  onChanged: (v) => setState(() => _query = v),
-                ),
-                const SizedBox(height: Gap.xs),
-                SizedBox(
-                  height: 44,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final c in categories)
-                        Padding(
-                          padding: const EdgeInsets.only(right: Gap.xs),
-                          child: ChoiceChip(
-                            label: Text(c),
-                            selected: _category == c,
-                            onSelected: (_) => setState(() => _category = c),
+                  const SizedBox(height: Gap.xs),
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final c in categories)
+                          Padding(
+                            padding: const EdgeInsets.only(right: Gap.xs),
+                            child: ChoiceChip(
+                              label: Text(c),
+                              selected: _category == c,
+                              onSelected: (_) => setState(() => _category = c),
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -303,7 +337,7 @@ class _MealBuilderSheetState extends ConsumerState<MealBuilderSheet> {
           ),
           _SummaryBar(
             items: _items,
-            showItems: _showItems && !keyboardOpen,
+            showItems: _showItems && !searching && !naming,
             onToggleItems: () => setState(() => _showItems = !_showItems),
             foodsById: _foodsById,
             onServings: _setServings,
@@ -595,7 +629,7 @@ class _SummaryBar extends StatelessWidget {
   }
 }
 
-class _ItemRow extends StatelessWidget {
+class _ItemRow extends StatefulWidget {
   const _ItemRow({
     required this.item,
     required this.supportsOil,
@@ -611,8 +645,49 @@ class _ItemRow extends StatelessWidget {
   final VoidCallback onRemove;
 
   @override
+  State<_ItemRow> createState() => _ItemRowState();
+}
+
+/// One chosen food: name, kcal, oil, and its amount, which can be typed
+/// (0.25, 1/4, 1.5) or changed with − / +.
+class _ItemRowState extends State<_ItemRow> {
+  late final TextEditingController _ctrl = TextEditingController(
+    text: _text(widget.item.servings),
+  );
+  final _focus = FocusNode();
+
+  static String _text(double s) => FoodQuantity.trim(s);
+
+  @override
+  void didUpdateWidget(covariant _ItemRow old) {
+    super.didUpdateWidget(old);
+    // Follow − / + presses, but never rewrite what is being typed.
+    if (!_focus.hasFocus &&
+        FoodQuantity.parseAmount(_ctrl.text) != widget.item.servings) {
+      _ctrl.text = _text(widget.item.servings);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _commit() {
+    final v = FoodQuantity.parseAmount(_ctrl.text);
+    if (v == null) {
+      _ctrl.text = _text(widget.item.servings);
+    } else {
+      widget.onServings(v);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final text = context.text;
+    final item = widget.item;
     final s = item.servings;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Gap.xxs),
@@ -632,11 +707,11 @@ class _ItemRow extends StatelessWidget {
                   '${item.calories.round()} kcal · P ${item.proteinG.round()} g',
                   style: text.labelSmall,
                 ),
-                if (supportsOil)
+                if (widget.supportsOil)
                   PopupMenuButton<OilLevel>(
                     tooltip: 'Cooking oil',
                     initialValue: item.oilLevel ?? OilLevel.normal,
-                    onSelected: onOil,
+                    onSelected: widget.onOil,
                     itemBuilder: (_) => [
                       for (final o in OilLevel.values)
                         PopupMenuItem(value: o, child: Text(o.label)),
@@ -664,29 +739,53 @@ class _ItemRow extends StatelessWidget {
             tooltip: 'Less of ${item.foodName}',
             onPressed: s <= MealBuilder.minServings
                 ? null
-                : () => onServings(s - MealBuilder.servingStep),
+                : () => widget.onServings(s - MealBuilder.servingStep),
             icon: const Icon(LucideIcons.minus, size: 18),
           ),
           SizedBox(
-            width: 40,
-            child: Text(
-              MealBuilder.servingsLabel(s),
+            width: 64,
+            child: TextField(
+              controller: _ctrl,
+              focusNode: _focus,
               textAlign: TextAlign.center,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.,/ ½¼¾]')),
+              ],
+              textInputAction: TextInputAction.done,
               style: text.titleSmall?.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
+              decoration: InputDecoration(
+                isDense: true,
+                suffixText: 'x',
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: Gap.xs,
+                  vertical: Gap.sm,
+                ),
+                semanticCounterText: 'Servings of ${item.foodName}',
+              ),
+              onSubmitted: (_) => _commit(),
+              onTapOutside: (_) {
+                if (_focus.hasFocus) {
+                  _commit();
+                  _focus.unfocus();
+                }
+              },
             ),
           ),
           IconButton(
             tooltip: 'More of ${item.foodName}',
             onPressed: s >= MealBuilder.maxServings
                 ? null
-                : () => onServings(s + MealBuilder.servingStep),
+                : () => widget.onServings(s + MealBuilder.servingStep),
             icon: const Icon(LucideIcons.plus, size: 18),
           ),
           IconButton(
             tooltip: 'Remove ${item.foodName}',
-            onPressed: onRemove,
+            onPressed: widget.onRemove,
             icon: const Icon(LucideIcons.x, size: 18),
           ),
         ],

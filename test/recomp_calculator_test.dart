@@ -290,7 +290,7 @@ void main() {
         _profile(w: 90),
         BodyGoal.cut,
       );
-      expect(cut.goalType, GoalType.lose);
+      expect(cut.goalType, GoalType.fatLoss);
       expect(cut.goalPace, GoalPace.moderate);
       expect(cut.bodyGoal, BodyGoal.cut);
 

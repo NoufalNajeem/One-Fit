@@ -310,9 +310,9 @@ void main() {
   });
 
   test(
-    'reminders: normal channels, safe off a phone, summary repeats daily',
+    'reminders: chime channels, safe off a phone, summary repeats daily',
     () async {
-      expect(NotificationService.waterChannelId, 'fitone_water_v3');
+      expect(NotificationService.waterChannelId, 'fitone_water_v4');
       await NotificationService.instance.scheduleDailySummary(
         nextWorkoutTitle: 'Push',
         enabled: true,

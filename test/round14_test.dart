@@ -54,17 +54,22 @@ void main() {
   });
 
   group('alerts', () {
-    test('reminders use plain channels with the phone\'s default sound', () {
-      expect(NotificationService.waterChannelId, endsWith('_v3'));
-      expect(NotificationService.idleChannelId, endsWith('_v3'));
+    // Round 35: reminders play Fit One's chime on new (v4) channels.
+    test('reminders use the chime channels', () {
+      expect(NotificationService.waterChannelId, endsWith('_v4'));
+      expect(NotificationService.idleChannelId, endsWith('_v4'));
       expect(
         NotificationService.waterChannelId,
         isNot(NotificationService.idleChannelId),
       );
-      // The custom sounds are gone from the app.
+      // The old per-reminder sounds stay gone; one chime is used.
       expect(
         File('android/app/src/main/res/raw/water_drop.wav').existsSync(),
         isFalse,
+      );
+      expect(
+        File('android/app/src/main/res/raw/fitone_chime.wav').existsSync(),
+        isTrue,
       );
     });
 
@@ -178,7 +183,6 @@ void main() {
         expect(s.sessions.length, 1);
         expect(s.burned.workoutKcal, 310);
         expect(s.burned.stepsKcal, 200); // 5000 steps * 0.04 * 70/70
-        expect(s.netCalories, 800 - s.burned.total);
         expect(s.weightKg, 74);
         expect(s.hasAnything, isTrue);
       },
@@ -294,9 +298,13 @@ void main() {
       ]) {
         expect(find.text(t), findsOneWidget, reason: t);
       }
-      for (final t in ['Steps', 'Eaten', 'Burned', 'Protein', 'Carbs', 'Fat']) {
+      for (final t in ['Steps', 'Active burn', 'Protein', 'Carbs', 'Fat']) {
         expect(find.text(t), findsOneWidget, reason: t);
       }
+      // Eaten and Burned show in the calorie balance and the Calories card.
+      expect(find.text('Calorie balance'), findsOneWidget);
+      expect(find.text('Eaten'), findsWidgets);
+      expect(find.text('Burned'), findsWidgets);
       await tester.scrollUntilVisible(
         find.text('Push day'),
         300,
@@ -340,20 +348,48 @@ void main() {
       );
       await pump(tester, const Scaffold(body: DailySummaryScreen()));
 
-      // Today has none of it.
-      expect(find.textContaining('333'), findsNothing);
+      // Today has none of it (exact text: today's base burn so far can
+      // read like "1,333 kcal").
+      expect(find.text('333 kcal'), findsNothing);
 
       await tester.tap(find.text(DateFormat.E().format(twoDaysAgo)));
       await tester.pumpAndSettle();
-      expect(find.textContaining('333'), findsWidgets);
+      expect(find.text('333 kcal'), findsWidgets);
+      // The calorie balance comes first; the day's details below it.
+      await tester.scrollUntilVisible(
+        find.textContaining('8,123'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.textContaining('8,123'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.textContaining('750 ml'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.textContaining('750 ml'), findsOneWidget);
       expect(find.text('Nothing was logged on this day.'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Day'),
+        -300,
+        scrollable: find.byType(Scrollable).first,
+      );
 
       // A day with nothing says so.
       final empty = DateTime(now.year, now.month, now.day - 5);
       await tester.tap(find.text(DateFormat.E().format(empty)));
       await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'No food was logged on this day, so there is no balance to show.',
+        ),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Nothing was logged on this day.'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Nothing was logged on this day.'), findsOneWidget);
     });
 
@@ -427,7 +463,7 @@ void main() {
       expect(find.textContaining(' left'), findsWidgets);
     });
 
-    testWidgets('Nutrition: protein card under the rings, meals fold away', (
+    testWidgets('Nutrition: log header under the rings, meals fold away', (
       tester,
     ) async {
       final c = await pump(
@@ -472,17 +508,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Egg whites'), findsNothing);
 
-      // Order: rings, protein card, meals, then "Complete protein".
+      // Order (round 37): rings, "Log what you eat today", meals, then
+      // protein to go second from the end, then "Complete protein".
       double top(Finder f) => tester.getTopLeft(f.first).dy;
       final rings = top(find.byType(MacroRingsRow));
-      final toGo = top(find.textContaining('protein to go'));
+      final logHere = top(find.text('Log what you eat today'));
       final breakfast = top(find.text('Breakfast'));
-      final complete = top(find.textContaining('Complete protein today'));
-      expect(rings, lessThan(toGo));
-      expect(toGo, lessThan(breakfast));
-      expect(breakfast, lessThan(complete));
       final snacks = top(find.text('Snacks'));
-      expect(snacks, lessThan(complete));
+      final toGo = top(find.textContaining('protein to go'));
+      final complete = top(find.textContaining('Complete protein today'));
+      expect(rings, lessThan(logHere));
+      expect(logHere, lessThan(breakfast));
+      expect(snacks, lessThan(toGo));
+      expect(toGo, lessThan(complete));
     });
 
     testWidgets('Nutrition fits 320 dp with large text', (tester) async {

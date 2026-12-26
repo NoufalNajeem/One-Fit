@@ -188,3 +188,51 @@ Future<void> openSession(
     ),
   );
 }
+
+/// Goes back into an unfinished [session] where it was left: same
+/// exercises, same part, and the clock (which kept running) continues.
+Future<void> resumeSession(
+  BuildContext context,
+  WidgetRef ref,
+  WorkoutSession session,
+  List<Exercise> allExercises,
+) async {
+  final byId = {for (final e in allExercises) e.id: e};
+  final ids = session.exerciseOrder.isNotEmpty
+      ? session.exerciseOrder
+      : session.setLogs.map((s) => s.exerciseId).toSet().toList();
+  final exercises = ids.map((id) => byId[id]).whereType<Exercise>().toList();
+
+  // The plan this session came from (if any) keeps its set and rep targets.
+  WorkoutRoutine? source;
+  for (final r in [
+    ...ref.read(weeklyDayPlansProvider),
+    ...ref.read(routinesProvider),
+  ]) {
+    if (r.id == session.routineId) {
+      source = r;
+      break;
+    }
+  }
+  final targets = {
+    for (final p in source?.effectivePlannedExercises ?? <PlannedExercise>[])
+      p.exerciseId: p,
+  };
+  final planned = [
+    for (final e in exercises) targets[e.id] ?? WorkoutAnalytics.plannedFor(e),
+  ];
+
+  if (!context.mounted) return;
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SessionPlayerScreen(
+        session: session,
+        exercises: exercises,
+        plannedExercises: planned,
+        sourceRoutine: source,
+        includeWarmup: false,
+        resume: true,
+      ),
+    ),
+  );
+}

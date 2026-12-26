@@ -170,7 +170,10 @@ abstract final class HealthCalculators {
     double maxF;
     String reason;
 
-    final bodyGoal = under18 ? null : profile.bodyGoal;
+    // The Recomp goal only sets protein when it matches the goal chosen
+    // (cut with Lose fat, lean bulk with Gain muscle, recomp with
+    // Maintain); otherwise the goal's own protein applies.
+    final bodyGoal = under18 ? null : bodyGoalFor(profile);
     if (bodyGoal != null) {
       final (bMin, bTarget, bMax) = RecompCalculator.proteinFactors(bodyGoal);
       minF = bMin;
@@ -184,11 +187,28 @@ abstract final class HealthCalculators {
         BodyGoal.leanBulk =>
           'Lean muscle gain (${bMin.toStringAsFixed(1)}–${bMax.toStringAsFixed(1)} g/kg)',
       };
+    } else if (effectiveGoal == GoalType.fatLoss) {
+      final (fMin, fTarget, fMax) = RecompCalculator.proteinFactors(
+        BodyGoal.cut,
+      );
+      minF = fMin;
+      targetF = fTarget;
+      maxF = fMax;
+      reason =
+          'Fat loss while keeping muscle: high protein '
+          '(${fMin.toStringAsFixed(1)}–${fMax.toStringAsFixed(1)} g/kg) with strength training';
     } else if (effectiveGoal == GoalType.lose) {
       minF = 1.6;
       targetF = 1.8;
       maxF = 2.2;
-      reason = 'Fat-loss target (1.6–2.2 g/kg) helps preserve lean muscle';
+      reason = 'Weight-loss target (1.6–2.2 g/kg) helps preserve lean muscle';
+    } else if (effectiveGoal == GoalType.weightGain) {
+      minF = 1.4;
+      targetF = 1.6;
+      maxF = 1.8;
+      reason =
+          'Weight gain: enough protein (1.4–1.8 g/kg); extra carbs and fats '
+          'bring the calories';
     } else if (effectiveGoal == GoalType.gain) {
       minF = 1.6;
       targetF = 1.8;
@@ -247,6 +267,21 @@ abstract final class HealthCalculators {
     );
   }
 
+  /// [UserProfile.bodyGoal] when it agrees with [UserProfile.goalType], else
+  /// null. Pure, so tested.
+  static BodyGoal? bodyGoalFor(UserProfile p) =>
+      switch ((p.bodyGoal, p.goalType)) {
+        (BodyGoal.cut, GoalType.fatLoss) => BodyGoal.cut,
+        (BodyGoal.leanBulk, GoalType.gain) => BodyGoal.leanBulk,
+        (BodyGoal.recomp, GoalType.maintain) => BodyGoal.recomp,
+        _ => null,
+      };
+
+  /// The lowest share of TDEE a losing goal may eat: 75% for Lose weight,
+  /// 80% for Lose fat (a smaller deficit keeps muscle).
+  static double maxDeficitShare(GoalType goal) =>
+      goal == GoalType.fatLoss ? 0.80 : 0.75;
+
   /// Builds daily calorie and macro targets enforcing:
   /// - Maintain-only for users under 18.
   /// - Safe deficit cap: at most 25% below TDEE.
@@ -283,9 +318,11 @@ abstract final class HealthCalculators {
     double targetCalories = tdee;
     bool deficitCapped = false;
 
-    if (effectiveGoal == GoalType.lose) {
-      final rawTarget = tdee - profile.goalPace.kcalDelta;
-      final maxDeficitFloor = tdee * 0.75; // cap deficit at 25% of TDEE
+    if (effectiveGoal.losing) {
+      final rawTarget = tdee - profile.goalPace.kcalFor(effectiveGoal);
+      // Lose weight: at most 25% below TDEE. Lose fat: at most 20%, so
+      // training and muscle are protected.
+      final maxDeficitFloor = tdee * maxDeficitShare(effectiveGoal);
       final floor = math.max(safetyFloor, maxDeficitFloor);
       if (rawTarget < floor) {
         targetCalories = floor;
@@ -293,9 +330,9 @@ abstract final class HealthCalculators {
       } else {
         targetCalories = rawTarget;
       }
-    } else if (effectiveGoal == GoalType.gain) {
-      // Lean gain: +250 or +500 kcal a day (never more, whatever is stored).
-      targetCalories = tdee + profile.goalPace.kcalFor(GoalType.gain);
+    } else if (effectiveGoal.gaining) {
+      // Gain muscle: +250 or +500 a day. Gain weight: up to +750.
+      targetCalories = tdee + profile.goalPace.kcalFor(effectiveGoal);
     }
 
     // Weekly check-in tweak, kept inside the same safety limits as the goal.
@@ -304,8 +341,12 @@ abstract final class HealthCalculators {
       final before = targetCalories;
       final wanted = before + profile.calorieAdjustmentKcal.clamp(-400, 400);
       targetCalories = switch (effectiveGoal) {
-        GoalType.lose => wanted.clamp(math.max(safetyFloor, tdee * 0.75), tdee),
+        GoalType.lose || GoalType.fatLoss => wanted.clamp(
+          math.max(safetyFloor, tdee * maxDeficitShare(effectiveGoal)),
+          tdee,
+        ),
         GoalType.gain => wanted.clamp(tdee, tdee + 600),
+        GoalType.weightGain => wanted.clamp(tdee, tdee + 900),
         GoalType.maintain => wanted.clamp(
           math.max(safetyFloor, tdee - 400),
           tdee + 400,
@@ -320,7 +361,10 @@ abstract final class HealthCalculators {
       targetCaloriesOverride: targetCalories,
     );
     final proteinG = proteinPlan.targetGrams;
-    final fatG = (targetCalories * 0.25) / 9.0;
+    // Gain weight gets a little more fat (30%): calorie-dense food makes a
+    // surplus easier to eat.
+    final fatShare = effectiveGoal == GoalType.weightGain ? 0.30 : 0.25;
+    final fatG = (targetCalories * fatShare) / 9.0;
     final remainingKcal = math.max(
       0.0,
       targetCalories - (proteinG * 4.0) - (fatG * 9.0),
@@ -763,9 +807,6 @@ class IntakeCheck {
   final double proteinOverMaxG;
   final double carbsOverG;
   final double fatOverG;
-
-  bool get anyOver =>
-      kcalOver > 0 || proteinOverMaxG > 0 || carbsOverG > 0 || fatOverG > 0;
 
   /// One plain sentence, e.g. "180 kcal and 14 g fat over today's target."
   /// Null when nothing is over.

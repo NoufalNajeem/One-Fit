@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
 
+import '../models/cycle_models.dart';
 import '../models/diet_models.dart';
 import '../models/fitness_models.dart';
 import '../utils/haptics.dart';
@@ -13,6 +17,11 @@ import '../utils/theme_schedule.dart';
 ///
 /// Never seeds invented user metrics (steps, water, calories, or weight).
 /// Only provides optional starter workout templates clearly marked `isTemplate: true`.
+/// New installs switch dark and light by time of day. Off in widget tests,
+/// where the theme's flip timer would be left pending.
+bool themeAutoByDefault =
+    kIsWeb || !Platform.environment.containsKey('FLUTTER_TEST');
+
 class FitStorage {
   FitStorage._();
 
@@ -31,6 +40,11 @@ class FitStorage {
   static const String settingsBoxName = 'fitone_settings';
   static const String healthVitalsBoxName = 'fitone_health_vitals';
   static const String savedMealsBoxName = 'fitone_saved_meals';
+  static const String cycleBoxName = 'fitone_cycle';
+
+  /// Cloud sync state (what was uploaded, sign-in choice). Not part of the
+  /// user's data: delete-all leaves it; sign-out clears it.
+  static const String syncBoxName = 'fitone_sync';
 
   static bool _initialized = false;
   static bool _inMemory = false;
@@ -66,6 +80,8 @@ class FitStorage {
       Hive.openBox<dynamic>(settingsBoxName, bytes: memBytes),
       Hive.openBox<dynamic>(healthVitalsBoxName, bytes: memBytes),
       Hive.openBox<dynamic>(savedMealsBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(cycleBoxName, bytes: memBytes),
+      Hive.openBox<dynamic>(syncBoxName, bytes: memBytes),
     ]);
   }
 
@@ -195,6 +211,23 @@ class FitStorage {
 
   // --- Switches for watch data (Health vitals) and Bluetooth devices ------
 
+  /// Whether move demos (warm-up, stretch and exercise pictures) show.
+  static bool loadMoveDemosOn() =>
+      (Hive.box<dynamic>(settingsBoxName).get('move_demos_on') as bool?) ??
+      true;
+
+  static Future<void> saveMoveDemosOn(bool on) =>
+      Hive.box<dynamic>(settingsBoxName).put('move_demos_on', on);
+
+  /// True once the old Smart chat model file (removed feature) was cleaned.
+  static bool loadLegacyModelCleaned() =>
+      (Hive.box<dynamic>(settingsBoxName).get('legacy_model_cleaned')
+          as bool?) ??
+      false;
+
+  static Future<void> saveLegacyModelCleaned() =>
+      Hive.box<dynamic>(settingsBoxName).put('legacy_model_cleaned', true);
+
   static bool loadWatchDataEnabled() =>
       (Hive.box<dynamic>(settingsBoxName).get('watch_data_enabled') as bool?) ??
       true;
@@ -218,6 +251,22 @@ class FitStorage {
 
   static Future<void> savePermissionsPrompted() =>
       Hive.box<dynamic>(settingsBoxName).put('permissions_prompted_v2', true);
+
+  /// Cycle tracking was switched on once for women who set up the app
+  /// before it came on by default (so they get the Cycle tab too).
+  static bool loadCycleAutoOnDone() =>
+      (Hive.box<dynamic>(settingsBoxName).get('cycle_auto_on_v1') as bool?) ??
+      false;
+
+  static Future<void> saveCycleAutoOnDone() =>
+      Hive.box<dynamic>(settingsBoxName).put('cycle_auto_on_v1', true);
+
+  /// The first-run app tour was finished or skipped.
+  static bool loadTourDone() =>
+      (Hive.box<dynamic>(settingsBoxName).get('tour_done') as bool?) ?? false;
+
+  static Future<void> saveTourDone() =>
+      Hive.box<dynamic>(settingsBoxName).put('tour_done', true);
 
   // --- USDA key: lives in SecretStore, never here -------------------------
 
@@ -299,7 +348,7 @@ class FitStorage {
       final dark = box.get('theme_dark_from');
       final light = box.get('theme_light_from');
       return ThemeSchedule(
-        enabled: auto is bool ? auto : false,
+        enabled: auto is bool ? auto : themeAutoByDefault,
         darkFromHour: dark is int ? dark : 19,
         lightFromHour: light is int ? light : 6,
       );
@@ -326,15 +375,6 @@ class FitStorage {
 
   static Future<void> saveHapticsEnabled(bool enabled) async {
     await Hive.box<dynamic>(settingsBoxName).put('haptics_enabled', enabled);
-  }
-
-  static double loadWeightStepKg() {
-    final raw = Hive.box<dynamic>(settingsBoxName).get('weight_step_kg');
-    return raw is num ? raw.toDouble() : 2.5;
-  }
-
-  static Future<void> saveWeightStepKg(double stepKg) async {
-    await Hive.box<dynamic>(settingsBoxName).put('weight_step_kg', stepKg);
   }
 
   // Food Logs & Custom Foods
@@ -420,10 +460,6 @@ class FitStorage {
 
   static Future<void> upsertWeightEntry(WeightEntry entry) async {
     await Hive.box<dynamic>(weightLogBoxName).put(entry.dateKey, entry.toMap());
-  }
-
-  static Future<void> deleteWeightEntry(String dateKeyStr) async {
-    await Hive.box<dynamic>(weightLogBoxName).delete(dateKeyStr);
   }
 
   // Body measurements (waist, neck, ... one entry per day)
@@ -520,13 +556,6 @@ class FitStorage {
       ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
   }
 
-  static WorkoutSession? loadActiveSession() {
-    for (final session in loadSessions()) {
-      if (session.isInProgress) return session;
-    }
-    return null;
-  }
-
   static Future<void> saveSession(WorkoutSession session) async {
     await Hive.box<dynamic>(sessionsBoxName).put(session.id, session.toMap());
   }
@@ -534,6 +563,43 @@ class FitStorage {
   static Future<void> deleteSession(String id) async {
     await Hive.box<dynamic>(sessionsBoxName).delete(id);
   }
+
+  // --- Cycle tracking (offline only; in export and delete-all) -----------
+
+  static CycleSettings loadCycleSettings() {
+    final raw = Hive.box<dynamic>(cycleBoxName).get('settings');
+    return raw is Map ? CycleSettings.fromMap(raw) : const CycleSettings();
+  }
+
+  static Future<void> saveCycleSettings(CycleSettings s) =>
+      Hive.box<dynamic>(cycleBoxName).put('settings', s.toMap());
+
+  static List<CyclePeriodRange> loadCyclePeriods() {
+    final raw = Hive.box<dynamic>(cycleBoxName).get('periods');
+    if (raw is! List) return [];
+    return [
+      for (final m in raw)
+        if (m is Map) CyclePeriodRange.fromMap(m),
+    ]..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  static Future<void> saveCyclePeriods(List<CyclePeriodRange> periods) =>
+      Hive.box<dynamic>(cycleBoxName)
+          .put('periods', [for (final p in periods) p.toMap()]);
+
+  static Map<String, CycleDailyLog> loadCycleLogs() {
+    final raw = Hive.box<dynamic>(cycleBoxName).get('logs');
+    if (raw is! Map) return {};
+    return {
+      for (final e in raw.entries)
+        if (e.value is Map)
+          e.key as String: CycleDailyLog.fromMap(e.value as Map),
+    };
+  }
+
+  static Future<void> saveCycleLogs(Map<String, CycleDailyLog> logs) =>
+      Hive.box<dynamic>(cycleBoxName)
+          .put('logs', {for (final e in logs.entries) e.key: e.value.toMap()});
 
   static String exportAllToJson() {
     final payload = {
@@ -552,6 +618,11 @@ class FitStorage {
       'workoutSessions': loadSessions().map((e) => e.toMap()).toList(),
       'healthVitals': loadAllHealthVitals().map((e) => e.toMap()).toList(),
       'savedMeals': loadSavedMeals().map((e) => e.toMap()).toList(),
+      'cycle': {
+        'settings': loadCycleSettings().toMap(),
+        'periods': loadCyclePeriods().map((e) => e.toMap()).toList(),
+        'logs': loadCycleLogs().values.map((e) => e.toMap()).toList(),
+      },
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
@@ -573,6 +644,7 @@ class FitStorage {
       Hive.box<dynamic>(settingsBoxName).clear(),
       Hive.box<dynamic>(healthVitalsBoxName).clear(),
       Hive.box<dynamic>(savedMealsBoxName).clear(),
+      Hive.box<dynamic>(cycleBoxName).clear(),
     ]);
     await _seedTemplateRoutinesIfEmpty();
   }

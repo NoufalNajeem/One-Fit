@@ -124,12 +124,6 @@ void main() {
     expect(WorkoutAnalytics.isTimedExercise(bench), isFalse);
   });
 
-  test('duration formatting', () {
-    expect(WorkoutAnalytics.formatDuration(45), '45 s');
-    expect(WorkoutAnalytics.formatDuration(1200), '20 min');
-    expect(WorkoutAnalytics.formatDuration(90), '1 min 30 s');
-  });
-
   test('cool-down gives a stretch for each muscle trained', () {
     final back = all.firstWhere(
       (e) =>

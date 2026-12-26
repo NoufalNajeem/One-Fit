@@ -6,7 +6,9 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/birth_date_field.dart';
 import '../../core/models/fitness_models.dart';
+import '../../core/providers/cycle_provider.dart';
 import '../../core/providers/fit_providers.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/services/sensor_health_service.dart';
@@ -33,6 +35,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   int _step = 0;
   late int _birthYear;
+  DateTime? _birthDate;
+
   BiologicalSex _sex = BiologicalSex.preferNotToSay;
   double _heightCm = 172;
   double _weightKg = 70;
@@ -57,6 +61,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       text: initial.name == 'Athlete' ? '' : initial.name,
     );
     _birthYear = initial.birthYear;
+    _birthDate = initial.birthDate;
+
     _sex = initial.sex;
     _heightCm = initial.heightCm;
     _weightKg = initial.weightKg;
@@ -79,7 +85,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     name: _nameController.text.trim().isEmpty
         ? 'Athlete'
         : _nameController.text.trim(),
-    birthYear: _birthYear,
+    birthYear: _birthDate?.year ?? _birthYear,
+    birthDate: _birthDate,
     sex: _sex,
     heightCm: _heightCm,
     weightKg: _weightKg,
@@ -121,6 +128,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _complete() async {
     final profile = _draftProfile;
+    // Women get cycle tracking on from the start (the Cycle tab shows);
+    // it can be turned off in Settings.
+    if (profile.sex == BiologicalSex.female) {
+      await ref.read(cycleProvider.notifier).setEnabled(true);
+    }
     await ref.read(userProfileProvider.notifier).completeOnboarding(profile);
   }
 
@@ -244,7 +256,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: SizedBox(
                       width: double.infinity,
                       child: FilledButton(
-                        onPressed: (_step == 2 && !_goalCheck.isValid)
+                        onPressed:
+                            (_step == 1 && _birthDate == null) ||
+                                (_step == 2 && !_goalCheck.isValid)
                             ? null
                             : _next,
                         child: Text(
@@ -330,7 +344,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         const SizedBox(height: Gap.lg),
         Text(
           'Fit One',
-          style: text.displaySmall?.copyWith(fontWeight: FontWeight.w800),
+          style: text.displaySmall?.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: Gap.xxs),
         Text(
@@ -435,10 +449,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Widget _buildAboutYouStep(BuildContext context) {
     final text = context.text;
-    final nowYear = DateTime.now().year;
-    final minBirthYear = nowYear - HealthCalculators.maxAge;
-    final maxBirthYear = nowYear - HealthCalculators.minAge;
-    final age = _draftProfile.ageAtYear(nowYear);
 
     return ListView(
       padding: const EdgeInsets.all(Gap.lg),
@@ -470,6 +480,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
         ),
         const SizedBox(height: Gap.md),
+        BirthDateField(
+          value: _birthDate,
+          ageText: (d) => '${_draftProfile.copyWith(birthDate: d).age} yrs',
+          onChanged: (d) => setState(() {
+            _birthDate = d;
+            _birthYear = d.year;
+          }),
+        ),
+        if (_birthDate == null) ...[
+          const SizedBox(height: Gap.xxs),
+          Text(
+            'Used for your calorie and heart rate targets.',
+            style: text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: Gap.md),
         Text('Sex (for BMR calculation)', style: text.titleMedium),
         const SizedBox(height: Gap.xs),
         Wrap(
@@ -490,20 +518,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ValueAdjuster(
-                  label: 'Birth year',
-                  value: _birthYear.toDouble(),
-                  min: minBirthYear.toDouble(),
-                  max: maxBirthYear.toDouble(),
-                  step: 1,
-                  valueText: '$_birthYear ($age yrs)',
-                  inputText: '$_birthYear',
-                  inputSuffix: '',
-                  decimalInput: false,
-                  parseInput: (t) => double.tryParse(t.trim()),
-                  onChanged: (v) => setState(() => _birthYear = v.round()),
-                ),
-                const SizedBox(height: Gap.xs),
                 ValueAdjuster(
                   label: 'Height',
                   value: _heightCm,
@@ -563,24 +577,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final fit = context.fit;
     final colors = context.colors;
 
+    // Compact, so goal, pace, goal weight and the daily target all fit on
+    // one phone screen without scrolling.
     return ListView(
-      padding: const EdgeInsets.all(Gap.lg),
+      padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.md),
       children: [
-        Text('Your goal', style: text.headlineMedium),
-        const SizedBox(height: Gap.xs),
+        Text('Your goal', style: text.headlineSmall),
+        const SizedBox(height: Gap.xxs),
         Text(
-          'Your daily calorie target updates live as you adjust pace.',
-          style: text.bodyMedium,
+          'Your daily calorie target updates as you choose.',
+          style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
         ),
-        const SizedBox(height: Gap.md),
-        ...GoalType.values.map((goal) {
-          final selected = _goalType == goal;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: Gap.xs),
-            child: Card(
-              child: InkWell(
-                borderRadius: Radii.cardBorder,
-                onTap: () => setState(() {
+        const SizedBox(height: Gap.sm),
+        Wrap(
+          spacing: Gap.xs,
+          runSpacing: Gap.xs,
+          children: [
+            for (final goal in GoalType.values)
+              ChoiceChip(
+                label: Text(goal.short),
+                selected: _goalType == goal,
+                onSelected: (_) => setState(() {
                   _goalType = goal;
                   _goalPace = GoalPace.fitFor(goal, _goalPace);
                   _goalWeightKg = GoalWeight.suggest(
@@ -589,89 +606,97 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     heightCm: _heightCm,
                   );
                 }),
-                child: Padding(
-                  padding: Insets.card,
-                  child: Row(
-                    children: [
-                      Icon(
-                        selected ? LucideIcons.circleCheck : LucideIcons.circle,
-                        color: selected
-                            ? colors.primary
-                            : colors.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: Gap.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(goal.label, style: text.titleMedium),
-                            Text(goal.subtitle, style: text.bodyMedium),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
-            ),
-          );
-        }),
-        if (_goalType != GoalType.maintain) ...[
-          const SizedBox(height: Gap.sm),
-          Text('Pace', style: text.titleMedium),
-          const SizedBox(height: Gap.xs),
-          Wrap(
-            spacing: Gap.xs,
-            runSpacing: Gap.xs,
-            children: GoalPace.optionsFor(_goalType).map((pace) {
-              return ChoiceChip(
-                label: Text(pace.labelFor(_goalType)),
-                selected: _goalPace == pace,
-                onSelected: (_) => setState(() => _goalPace = pace),
-              );
-            }).toList(),
+          ],
+        ),
+        const SizedBox(height: Gap.xs),
+        // What the chosen goal means, in one line.
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: Gap.sm,
+            vertical: Gap.xs,
           ),
-          const SizedBox(height: Gap.md),
+          decoration: BoxDecoration(
+            color: colors.primary.withValues(alpha: 0.08),
+            borderRadius: Radii.inputBorder,
+          ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '${_goalType.label}. ',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                TextSpan(text: '${_goalType.subtitle}.'),
+              ],
+            ),
+            style: text.bodySmall,
+          ),
+        ),
+        if (_goalType != GoalType.maintain) ...[
+          const SizedBox(height: Gap.xs),
+          Text('Pace', style: text.titleSmall),
+          const SizedBox(height: Gap.xxs),
+          // One row; swipe sideways for more.
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: Row(
+              children: [
+                for (final pace in GoalPace.optionsFor(_goalType))
+                  Padding(
+                    padding: const EdgeInsets.only(right: Gap.xs),
+                    child: ChoiceChip(
+                      label: Text(pace.labelFor(_goalType)),
+                      selected: _goalPace == pace,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => setState(() => _goalPace = pace),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: Gap.sm),
           _buildGoalWeight(context),
         ],
-        const SizedBox(height: Gap.lg),
+        const SizedBox(height: Gap.sm),
         Container(
-          padding: Insets.heroCard,
+          padding: const EdgeInsets.symmetric(
+            horizontal: Gap.md,
+            vertical: Gap.sm,
+          ),
           decoration: BoxDecoration(
             gradient: fit.heroGradient,
-            borderRadius: Radii.heroBorder,
+            borderRadius: Radii.cardBorder,
             border: Border.all(color: colors.outlineVariant),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Daily target preview', style: text.labelSmall),
-              const SizedBox(height: Gap.xxs),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
+                  Expanded(child: Text('Daily target', style: text.titleSmall)),
                   Text(
                     numFmt.format(plan.targetCalories.round()),
-                    style: text.displaySmall,
+                    style: text.headlineMedium,
                   ),
                   const SizedBox(width: Gap.xxs),
                   Text('kcal / day', style: text.labelSmall),
                 ],
               ),
-              if (plan.under18GuardApplied) ...[
-                const SizedBox(height: Gap.xs),
+              if (plan.under18GuardApplied)
                 Text(
                   'Maintenance targets are used automatically for users under 18.',
-                  style: text.bodyMedium?.copyWith(color: fit.accentText),
-                ),
-              ] else if (plan.deficitCapped) ...[
-                const SizedBox(height: Gap.xs),
+                  style: text.bodySmall?.copyWith(color: fit.accentText),
+                )
+              else if (plan.deficitCapped)
                 Text(
                   'Capped at safe calorie floor for sustainable energy.',
-                  style: text.bodyMedium?.copyWith(color: fit.accentText),
+                  style: text.bodySmall?.copyWith(color: fit.accentText),
                 ),
-              ],
             ],
           ),
         ),
@@ -690,14 +715,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ));
 
   GoalWeightCheck get _goalCheck {
-    final goal = _effectiveGoalWeight;
-    if (_goalType == GoalType.maintain || goal == null) {
-      return const GoalWeightCheck();
-    }
+    if (_goalType == GoalType.maintain) return const GoalWeightCheck();
+    // No suggestion means nothing healthy to aim for (already at the lowest
+    // healthy weight and losing): the check then says why.
     return GoalWeight.check(
       goal: _goalType,
       currentKg: _weightKg,
-      goalKg: goal,
+      goalKg: _effectiveGoalWeight ?? _weightKg,
       heightCm: _heightCm,
     );
   }
@@ -721,7 +745,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       goalKg: goalKg,
       pace: _goalPace,
     );
-    final lose = _goalType == GoalType.lose;
+    final lose = _goalType.losing;
     final min = lose
         ? math.max(
             HealthCalculators.minWeightKg,
@@ -733,8 +757,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         : HealthCalculators.maxWeightKg;
 
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: Insets.card,
+        padding: const EdgeInsets.fromLTRB(Gap.md, Gap.xs, Gap.md, Gap.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -768,7 +793,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 Text(
                   'About $weeks weeks at this pace, around '
                   '${DateFormat.yMMM().format(DateTime.now().add(Duration(days: weeks * 7)))}.',
-                  style: text.bodyMedium,
+                  style: text.bodySmall,
                 ),
               if (check.warning != null)
                 Padding(
@@ -779,10 +804,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   ),
                 ),
             ],
-            const SizedBox(height: Gap.xxs),
             Text(
-              'Your calories and protein are re-checked every time you log a new weight.',
-              style: text.labelSmall,
+              'Re-checked every time you log a new weight.',
+              style: text.labelSmall?.copyWith(color: colors.onSurfaceVariant),
             ),
           ],
         ),

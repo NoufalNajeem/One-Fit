@@ -140,9 +140,19 @@ abstract final class HealthVitalsMath {
     for (final e in known.entries) {
       if (s.contains(e.key)) return e.value;
     }
-    final last = source.split('.').last;
-    return last.isEmpty ? source : last[0].toUpperCase() + last.substring(1);
+    final last = source.split('.').last.trim();
+    // Some watches report a device id ("J4455ea6fd3e0381...") instead of an
+    // app name; show a plain word instead of the code.
+    if (last.isEmpty || looksLikeId(last)) return 'Watch';
+    return last[0].toUpperCase() + last.substring(1);
   }
+
+  /// True for a long code made of letters and digits with no spaces.
+  static bool looksLikeId(String s) =>
+      s.length >= 12 &&
+      !s.contains(' ') &&
+      RegExp(r'\d').hasMatch(s) &&
+      RegExp(r'^[A-Za-z0-9_\-:]+$').hasMatch(s);
 
   /// "7 h 20 min" style.
   static String formatSleep(int minutes) {

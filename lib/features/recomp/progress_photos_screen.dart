@@ -11,6 +11,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/recomp_calculator.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 /// Shows the add-photo flow: pick an angle, then camera or gallery.
 Future<void> showAddPhotoSheet(BuildContext context, {PhotoAngle? initial}) {
@@ -51,7 +52,7 @@ class _AddPhotoSheetState extends ConsumerState<_AddPhotoSheet> {
         messenger
           ..clearSnackBars()
           ..showSnackBar(
-            SnackBar(content: Text('${_angle.label} photo saved')),
+            fitSnackBar(content: Text('${_angle.label} photo saved')),
           );
       case AddPhotoResult.cancelled:
         setState(() => _busy = false);
@@ -60,7 +61,7 @@ class _AddPhotoSheetState extends ConsumerState<_AddPhotoSheet> {
         messenger
           ..clearSnackBars()
           ..showSnackBar(
-            const SnackBar(
+            fitSnackBar(
               content: Text(
                 'Could not add the photo. Check camera or photo access in Settings.',
               ),

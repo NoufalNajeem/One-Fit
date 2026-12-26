@@ -109,7 +109,7 @@ Build `ColorScheme` explicitly (do not rely on `fromSeed` alone; it will drift t
 | `onSurfaceVariant` (secondary text) | `#9AA3B2` | `#5B6472` |
 | `outlineVariant` (hairlines) | `#262C38` | `#E3E7EE` |
 | `primary` (fills, rings, FAB) | `#FF6B2C` | `#FF6B2C` |
-| `onPrimary` (text ON orange) | `#1A0B03` | `#1A0B03` |
+| `onPrimary` (text ON orange) | `#FFFFFF` | `#FFFFFF` |
 | `accentText` (orange used AS text) | `#FF8F50` | `#C2410C` |
 | steps | `#22C55E` | `#16A34A` |
 | water | `#2EC4B6` | `#0E9F92` |
@@ -119,8 +119,10 @@ Build `ColorScheme` explicitly (do not rely on `fromSeed` alone; it will drift t
 **Contrast facts the agent must respect (WCAG AA = 4.5:1 for body text):**
 - `#FF6B2C` on white is **2.8:1**, so it fails as text. On light theme, orange is for fills, rings,
   icons ≥24dp and large display numerals only. Small orange text on light uses `accentText #C2410C` (5.2:1).
-- White on `#FF6B2C` is also **2.8:1**. Text and icons on orange buttons use the near-black
-  `onPrimary #1A0B03` (7.4:1). This is deliberate and looks sharper than white.
+- White on `#FF6B2C` is **2.8:1**. By the owner's choice (Round 46) text and icons on orange
+  buttons are white (`onPrimary #FFFFFF`) in both themes, for the look, knowing it is below
+  AA for small text. Keep button labels at labelLarge or bigger and weight 600+, and never put
+  small or secondary text on orange. (The earlier near-black `#1A0B03` gave 7.4:1.)
 - `#FF6B2C` on `#0D0F14` is 6.7:1, so orange text is fine in dark mode.
 - Cyan/green semantic colors are fills on light theme; pair with a text label, never color alone.
 

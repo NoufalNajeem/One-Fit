@@ -211,11 +211,14 @@ void main() {
     );
 
     final notifier = container.read(foodLogProvider.notifier);
-    final entries = await notifier.logFoodCombo(
-      items: const [puttu, kadala],
-      mealSlot: MealSlot.breakfast,
-      oilLevel: OilLevel.rich,
-    );
+    final entries = [
+      for (final f in const [puttu, kadala])
+        await notifier.logFood(
+          food: f,
+          mealSlot: MealSlot.breakfast,
+          oilLevel: OilLevel.rich,
+        ),
+    ];
 
     expect(entries.length, 2);
     expect(container.read(foodLogProvider).length, 2);

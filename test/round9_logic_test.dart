@@ -44,14 +44,30 @@ void main() {
           GoalWeight.suggest(goal: GoalType.lose, weightKg: 80, heightCm: 172),
           75,
         );
-        // 55 kg at 172 cm is already near BMI 18.6: do not suggest going lower.
+        // 55 kg at 172 cm is at the lowest healthy weight (BMI 18.6): any
+        // lower is under BMI 18.5, so there is no suggestion, and the check
+        // says losing is not advised.
+        expect(
+          GoalWeight.suggest(goal: GoalType.lose, weightKg: 55, heightCm: 172),
+          isNull,
+        );
+        expect(
+          GoalWeight.check(
+            goal: GoalType.lose,
+            currentKg: 55,
+            goalKg: 54,
+            heightCm: 172,
+          ).error,
+          contains('not advised'),
+        );
+        // A little above it: the suggestion stops at a healthy weight.
         final near = GoalWeight.suggest(
           goal: GoalType.lose,
-          weightKg: 55,
+          weightKg: 57,
           heightCm: 172,
         )!;
-        expect(near, lessThan(55));
-        expect(near, greaterThanOrEqualTo(GoalWeight.minHealthyKg(172) - 1.5));
+        expect(near, lessThan(57));
+        expect(near, greaterThanOrEqualTo(GoalWeight.minHealthyKg(172)));
         expect(
           GoalWeight.suggest(goal: GoalType.gain, weightKg: 60, heightCm: 172),
           64,

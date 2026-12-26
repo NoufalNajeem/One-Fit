@@ -209,14 +209,6 @@ abstract final class WorkoutAnalytics {
     return text.contains('min') ? n * 60 : n;
   }
 
-  /// "20 min", "1 min 30 s" or "45 s" for a duration in seconds.
-  static String formatDuration(int seconds) {
-    if (seconds < 60) return '$seconds s';
-    final m = seconds ~/ 60;
-    final r = seconds % 60;
-    return r == 0 ? '$m min' : '$m min $r s';
-  }
-
   /// Looks up the most recent finished session matching [routineId] and returns
   /// the recorded [WorkoutSetLog] for [exerciseId] at [setIndex], or null.
   static WorkoutSetLog? findPreviousSetForDayPlan({

@@ -419,11 +419,6 @@ class BleDevicesNotifier extends Notifier<BleDevicesState> {
 
   /// The person saved or dismissed the scale reading.
   void clearWeight() => state = state.withWeight(null, null);
-
-  /// Test hook: feed raw bytes as if they came from the device.
-  @visibleForTesting
-  void debugReceive(BleDeviceKind kind, List<int> bytes) =>
-      _onData(kind, bytes);
 }
 
 final bleDevicesProvider =

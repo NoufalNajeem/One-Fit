@@ -19,6 +19,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/onboarding_helper.dart';
+
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
 );
@@ -225,6 +227,7 @@ void main() {
 
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
+    await pickBirthDate(tester);
 
     // About you: type the weight instead of dragging the slider.
     await tester.tap(find.text('70.0 kg'));
@@ -428,7 +431,7 @@ void main() {
 
     expect(find.text('How much?'), findsOneWidget);
     expect(find.text('2'), findsWidgets); // 2 eggs by default
-    expect(find.text('eggs'), findsOneWidget);
+    expect(find.text('Amount (eggs)'), findsOneWidget);
     expect(find.textContaining('1 serving = 2 large eggs'), findsOneWidget);
 
     await tester.tap(find.byTooltip('More eggs'));

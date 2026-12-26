@@ -6,7 +6,7 @@ import 'dart:ui';
 abstract final class AppColors {
   // Brand primary & accessible on-orange ink
   static const Color orange = Color(0xFFFF6B2C);
-  static const Color onOrange = Color(0xFF1A0B03);
+  static const Color onOrange = Color(0xFFFFFFFF);
 
   // Dark theme surfaces & ink
   static const Color darkSurface = Color(0xFF0D0F14);

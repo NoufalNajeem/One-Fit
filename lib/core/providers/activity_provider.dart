@@ -138,8 +138,6 @@ class ActivityNotifier extends Notifier<ActivityState> {
     });
   }
 
-  @visibleForTesting
-  bool get healthTimerRunning => _healthTimer?.isActive ?? false;
   int? _pedometerBaseline;
   int? _lastRawDeviceSteps;
   int _pausedSteps = 0;

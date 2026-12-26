@@ -9,6 +9,8 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/utils/workout_analytics.dart';
+import '../../core/widgets/exercise_thumb.dart';
+import 'move_guide.dart';
 
 String _formatDurationSeconds(int totalSeconds) {
   final mins = totalSeconds ~/ 60;
@@ -45,7 +47,12 @@ class SessionSummaryDetailScreen extends ConsumerStatefulWidget {
     required this.allSessions,
     required this.exerciseNameById,
     this.allowEditHistory = true,
+    this.suggestedStretches = const [],
   });
+
+  /// Shown right after finishing: stretches to cool down with (a
+  /// suggestion, not part of the workout).
+  final List<Exercise> suggestedStretches;
 
   final WorkoutSession session;
   final List<WorkoutSession> allSessions;
@@ -60,6 +67,13 @@ class SessionSummaryDetailScreen extends ConsumerStatefulWidget {
 class _SessionSummaryDetailScreenState
     extends ConsumerState<SessionSummaryDetailScreen> {
   late WorkoutSession _session;
+
+  /// The stretch suggestion was skipped.
+  bool _stretchSkipped = false;
+
+  /// Exercise breakdown cards that are open (by exercise name). All start
+  /// folded to one line each, so a long workout stays short.
+  final Set<String> _open = {};
 
   @override
   void initState() {
@@ -215,6 +229,13 @@ class _SessionSummaryDetailScreenState
             style: text.bodyMedium,
           ),
           const SizedBox(height: Gap.sm),
+          if (widget.suggestedStretches.isNotEmpty && !_stretchSkipped) ...[
+            _StretchSuggestion(
+              stretches: widget.suggestedStretches,
+              onSkip: () => setState(() => _stretchSkipped = true),
+            ),
+            const SizedBox(height: Gap.sm),
+          ],
           Card(
             child: Padding(
               padding: Insets.card,
@@ -306,86 +327,161 @@ class _SessionSummaryDetailScreenState
             ),
           ],
           const SizedBox(height: Gap.md),
-          Text('Exercise breakdown', style: text.titleMedium),
-          const SizedBox(height: Gap.xs),
-          ...summary.exerciseTables.map(
-            (table) => Padding(
-              padding: const EdgeInsets.only(bottom: Gap.sm),
-              child: Card(
-                child: Padding(
-                  padding: Insets.card,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              table.exerciseName,
-                              style: text.titleMedium,
-                            ),
-                          ),
-                          Text(
-                            '${table.totalReps} reps · ${table.volumeKg.round()} kg',
-                            style: text.labelSmall,
-                          ),
-                        ],
-                      ),
-                      const Divider(height: Gap.md),
-                      ...table.sets.map((s) {
-                        final wStr =
-                            s.weightKg == null || s.effectiveWeightKg == 0
-                            ? 'Bodyweight'
-                            : UnitConverter.formatWeight(
-                                s.effectiveWeightKg,
-                                units,
-                              );
-                        final repUnit = s.isTimed ? 's' : 'reps';
-                        return ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            s.completed
-                                ? LucideIcons.circleCheck
-                                : LucideIcons.circle,
-                            size: 18,
-                            color: s.completed
-                                ? fit.steps
-                                : colors.onSurfaceVariant,
-                          ),
-                          title: Text(
-                            'Set ${s.setIndex + 1} (${s.setType.label}): $wStr × ${s.reps} $repUnit',
-                            style: text.bodyLarge,
-                          ),
-                          subtitle: s.rpe != null || s.actualRestSeconds != null
-                              ? Text(
-                                  [
-                                    if (s.rpe != null) 'RPE ${s.rpe}',
-                                    if (s.actualRestSeconds != null)
-                                      'Rest ${s.actualRestSeconds}s',
-                                  ].join(' · '),
-                                  style: text.bodyMedium,
-                                )
-                              : null,
-                          trailing: widget.allowEditHistory
-                              ? IconButton(
-                                  tooltip: 'Edit set',
-                                  onPressed: () => _editSet(s),
-                                  icon: const Icon(
-                                    LucideIcons.pencil,
-                                    size: 16,
-                                  ),
-                                )
-                              : null,
-                        );
-                      }),
-                    ],
-                  ),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Exercise breakdown', style: text.titleMedium),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  final names = summary.exerciseTables.map(
+                    (t) => t.exerciseName,
+                  );
+                  if (_open.length >= summary.exerciseTables.length) {
+                    _open.clear();
+                  } else {
+                    _open.addAll(names);
+                  }
+                }),
+                child: Text(
+                  _open.length >= summary.exerciseTables.length
+                      ? 'Hide all sets'
+                      : 'Show all sets',
                 ),
               ),
-            ),
+            ],
           ),
+          const SizedBox(height: Gap.xs),
+          ...summary.exerciseTables.map((table) {
+            final open = _open.contains(table.exerciseName);
+            final done = table.sets.where((s) => s.completed).length;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: Gap.xs),
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      onTap: () => setState(() {
+                        if (open) {
+                          _open.remove(table.exerciseName);
+                        } else {
+                          _open.add(table.exerciseName);
+                        }
+                      }),
+                      child: Padding(
+                        padding: Insets.card,
+                        child: Row(
+                          children: [
+                            Icon(
+                              done == 0
+                                  ? LucideIcons.circle
+                                  : LucideIcons.circleCheck,
+                              size: 18,
+                              color: done == 0
+                                  ? colors.onSurfaceVariant
+                                  : fit.steps,
+                            ),
+                            const SizedBox(width: Gap.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    table.exerciseName,
+                                    style: text.titleMedium,
+                                  ),
+                                  Text(
+                                    done == 0
+                                        ? 'Not done'
+                                        : '$done of ${table.sets.length} '
+                                              'sets · ${table.totalReps} reps'
+                                              '${table.volumeKg > 0 ? ' · ${table.volumeKg.round()} kg' : ''}',
+                                    style: text.labelSmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              open
+                                  ? LucideIcons.chevronUp
+                                  : LucideIcons.chevronDown,
+                              size: 20,
+                              color: colors.onSurfaceVariant,
+                              semanticLabel: open ? 'Hide sets' : 'Show sets',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (open)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Gap.md,
+                          0,
+                          Gap.md,
+                          Gap.sm,
+                        ),
+                        child: Column(
+                          children: [
+                            const Divider(height: Gap.sm),
+                            ...table.sets.map((s) {
+                              final wStr =
+                                  s.weightKg == null || s.effectiveWeightKg == 0
+                                  ? 'Bodyweight'
+                                  : UnitConverter.formatWeight(
+                                      s.effectiveWeightKg,
+                                      units,
+                                    );
+                              final repUnit = s.isTimed ? 's' : 'reps';
+                              return ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(
+                                  s.completed
+                                      ? LucideIcons.circleCheck
+                                      : LucideIcons.circle,
+                                  size: 18,
+                                  color: s.completed
+                                      ? fit.steps
+                                      : colors.onSurfaceVariant,
+                                ),
+                                title: Text(
+                                  'Set ${s.setIndex + 1} (${s.setType.label}): $wStr × ${s.reps} $repUnit',
+                                  style: text.bodyLarge,
+                                ),
+                                subtitle:
+                                    s.rpe != null || s.actualRestSeconds != null
+                                    ? Text(
+                                        [
+                                          if (s.rpe != null) 'RPE ${s.rpe}',
+                                          if (s.actualRestSeconds != null)
+                                            'Rest ${s.actualRestSeconds}s',
+                                        ].join(' · '),
+                                        style: text.bodyMedium,
+                                      )
+                                    : null,
+                                trailing: widget.allowEditHistory
+                                    ? IconButton(
+                                        tooltip: 'Edit set',
+                                        onPressed: () => _editSet(s),
+                                        icon: const Icon(
+                                          LucideIcons.pencil,
+                                          size: 16,
+                                        ),
+                                      )
+                                    : null,
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          }),
           const SizedBox(height: Gap.md),
           SizedBox(
             width: double.infinity,
@@ -419,6 +515,90 @@ class _SummaryStat extends StatelessWidget {
           style: context.text.titleMedium?.copyWith(color: highlight),
         ),
       ],
+    );
+  }
+}
+
+/// "Cool down with a stretch": the stretches picked for the muscles just
+/// trained, with how long to hold each.
+class _StretchSuggestion extends StatelessWidget {
+  const _StretchSuggestion({required this.stretches, required this.onSkip});
+
+  final List<Exercise> stretches;
+
+  /// Hides the suggestion.
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = context.text;
+    final fit = context.fit;
+    final total = stretches.fold<int>(
+      0,
+      (s, e) => s + (e.restSeconds > 0 ? e.restSeconds : 30),
+    );
+    final minutes = (total / 60).ceil();
+    void open() => StretchListPage.open(context, stretches);
+    return Card(
+      child: InkWell(
+        borderRadius: Radii.cardBorder,
+        onTap: open,
+        child: Padding(
+          padding: Insets.card,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(LucideIcons.wind, color: fit.water),
+                  const SizedBox(width: Gap.sm),
+                  Expanded(
+                    child: Text(
+                      'Suggested: stretch for about $minutes min',
+                      style: text.titleMedium,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Gap.xxs),
+              Text(
+                'Stretching the muscles you just trained helps you cool down '
+                'and feel less stiff tomorrow.',
+                style: text.bodyMedium,
+              ),
+              const SizedBox(height: Gap.xs),
+              for (final e in stretches)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Gap.xxs),
+                  child: Row(
+                    children: [
+                      ExerciseThumb(exercise: e, size: 40),
+                      const SizedBox(width: Gap.sm),
+                      Expanded(child: Text(e.name, style: text.bodyLarge)),
+                      const SizedBox(width: Gap.sm),
+                      Text(
+                        '${e.restSeconds > 0 ? e.restSeconds : 30} s',
+                        style: text.labelLarge?.copyWith(color: fit.accentText),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: Gap.xs),
+              Row(
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: open,
+                    icon: const Icon(LucideIcons.play, size: 16),
+                    label: const Text('Start stretching'),
+                  ),
+                  const SizedBox(width: Gap.xs),
+                  TextButton(onPressed: onSkip, child: const Text('Skip')),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

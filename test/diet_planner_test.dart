@@ -73,7 +73,7 @@ void main() {
   group('goal and pace advice', () {
     test('underweight is advised to gain about 0.5 kg a week', () {
       final a = DietPlanner.adviceFor(_profile(w: 50, h: 175));
-      expect(a.goal, GoalType.gain);
+      expect(a.goal, GoalType.weightGain);
       expect(a.pace, GoalPace.moderate);
     });
 

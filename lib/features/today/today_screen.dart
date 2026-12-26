@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:confetti/confetti.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -6,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../cycle/today_cycle_card.dart';
 import '../../core/models/fitness_models.dart';
 import '../../core/providers/activity_provider.dart';
 import '../../core/providers/burn_providers.dart';
@@ -19,6 +21,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/utils/calories_burned.dart';
 import '../../core/utils/goal_weight.dart';
 import '../../core/utils/health_calculators.dart';
+import '../../core/utils/health_vitals_math.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/progress_ring.dart';
@@ -31,6 +34,8 @@ import 'quick_add_sheet.dart';
 import '../../core/widgets/macro_intake.dart';
 import 'water_sheet.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/undo_snack_bar.dart';
+import '../tour/app_tour.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key, this.isWide = false});
@@ -89,7 +94,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       _confetti.play();
     }
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$label goal reached')));
+        .showSnackBar(fitSnackBar(content: Text('$label goal reached')));
   }
 
   Future<void> _quickAddWater() async {
@@ -99,9 +104,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 5),
-          content: const Text('Water logged (250 ml)'),
+        fitSnackBar(
+          persist: false,
+          duration: undoSnackBarDuration,
+          content: Text('Water logged (250 ml)'),
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () =>
@@ -112,6 +118,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   }
 
   String _greeting(DateTime now) {
+    if (now.hour >= 23 || now.hour < 4) return 'Good night';
     if (now.hour < 12) return 'Good morning';
     if (now.hour < 17) return 'Good afternoon';
     return 'Good evening';
@@ -162,7 +169,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final calRatio = (nutrition.calories / plan.targetCalories).clamp(0.0, 2.0);
     final waterRatio = (waterMl / plan.waterGoalMl).clamp(0.0, 2.0);
 
-    final now = DateTime.now();
+    final now = clock.now();
     final burned = ref.watch(todayBurnedCaloriesProvider);
     final streak = HealthCalculators.computeStepStreak(
       snapshots: stepHistory,
@@ -172,6 +179,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final showDailyTip = dailyTip != null && _dismissedTipDate != todayKey;
     final distanceKm = HealthCalculators.calculateStepDistanceKm(
       steps: activity.todaySteps,
+      heightCm: profile.heightCm,
+      sex: profile.sex,
+    );
+
+    final walkGoalKm = HealthCalculators.calculateStepDistanceKm(
+      steps: profile.dailyStepGoal,
       heightCm: profile.heightCm,
       sex: profile.sex,
     );
@@ -240,7 +253,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         color: fit.water,
         semanticsLabel:
             'Water ${numFmt.format(waterMl)} of ${numFmt.format(plan.waterGoalMl)} millilitres. Tap to open',
-        bottomWidget: _QuickAddWater(onPressed: _quickAddWater),
+        bottomWidget: TourTarget(
+          id: 'today_water',
+          child: _QuickAddWater(onPressed: _quickAddWater),
+        ),
         onTap: () => showModalBottomSheet<void>(
           context: context,
           useSafeArea: true,
@@ -249,17 +265,23 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           builder: (_) => const WaterTrackerSheet(),
         ),
       ),
+      // Walked distance against the distance the step goal stands for, so
+      // the ring fills exactly as far as the steps do (5,000 of 10,000 is
+      // half a ring).
       StatRing(
-        label: 'Active',
-        caption: 'of 30 min',
-        value: '${activity.activeMinutes}',
-        unit: 'min',
-        progress: activity.activeMinutes / 30,
+        label: 'Walk',
+        caption: 'of ${walkGoalKm.toStringAsFixed(1)} km',
+        value: distanceKm.toStringAsFixed(1),
+        unit: 'km',
+        progress: profile.dailyStepGoal <= 0
+            ? 0
+            : activity.todaySteps / profile.dailyStepGoal,
         color: fit.steps,
         semanticsLabel:
-            'Active ${activity.activeMinutes} of 30 minutes, ${distanceKm.toStringAsFixed(1)} kilometres',
+            'Walked ${distanceKm.toStringAsFixed(1)} of ${walkGoalKm.toStringAsFixed(1)} kilometres, '
+            '${numFmt.format(activity.todaySteps)} of ${numFmt.format(profile.dailyStepGoal)} steps',
         bottomText:
-            '${distanceKm.toStringAsFixed(1)} km${activity.activeMinutesEstimated ? ' · est.' : ''}',
+            '${activity.activeMinutes} active min${activity.activeMinutesEstimated ? ' · est.' : ''}',
         onTap: () => _showStepsDetailSheet(context, activity, profile, numFmt),
       ),
       StatRing(
@@ -305,10 +327,27 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       children: [
         CustomScrollView(
           slivers: [
+            // Kai, the assistant, on its own line above the greeting: the
+            // robot and what it is saying, so nothing below is covered.
+            const SliverPadding(
+              padding: EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, 0),
+              sliver: SliverToBoxAdapter(
+                child: TourTarget(
+                  id: 'kai',
+                  child: Row(
+                    children: [
+                      Expanded(child: KaiTicker()),
+                      SizedBox(width: Gap.xxs),
+                      CoachButton(hello: false),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(
                 Gap.lg,
-                Gap.md,
+                Gap.xxs,
                 Gap.lg,
                 Gap.sm,
               ),
@@ -331,12 +370,11 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         ],
                       ),
                     ),
-                    // Top right: the assistant above the burned-calories chip.
+                    // Top right: the burned-calories chip.
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const CoachButton(),
                         Semantics(
                           button: true,
                           label:
@@ -398,16 +436,21 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             ...[
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: Gap.lg),
-                sliver: SliverToBoxAdapter(child: animatedHero),
+                sliver: SliverToBoxAdapter(
+                  child: TourTarget(id: 'today_rings', child: animatedHero),
+                ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: Gap.md)),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: Gap.lg),
                 sliver: SliverToBoxAdapter(
-                  child: CalorieIntakeCard(
-                    totals: nutrition,
-                    plan: plan,
-                    onTap: () => ref.read(navTabProvider.notifier).select(1),
+                  child: TourTarget(
+                    id: 'today_calories',
+                    child: CalorieIntakeCard(
+                      totals: nutrition,
+                      plan: plan,
+                      onTap: () => ref.read(navTabProvider.notifier).select(1),
+                    ),
                   ),
                 ),
               ),
@@ -429,7 +472,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               const SliverToBoxAdapter(child: SizedBox(height: Gap.md)),
               const SliverPadding(
                 padding: EdgeInsets.symmetric(horizontal: Gap.lg),
-                sliver: SliverToBoxAdapter(child: DailySummaryCard()),
+                sliver: SliverToBoxAdapter(
+                  child: TourTarget(
+                    id: 'today_summary',
+                    child: DailySummaryCard(),
+                  ),
+                ),
+              ),
+              // Cycle day and tip (or a gentle setup offer); empty otherwise.
+              const SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: Gap.lg),
+                sliver: SliverToBoxAdapter(child: TodayCycleCard()),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: Gap.sm)),
               SliverPadding(
@@ -933,8 +986,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               weightKg: profile.weightKg,
             );
 
+            // Scrolls, so Sync with Health is always reachable above the
+            // phone's navigation bar, however long the heart rate part is.
             return SafeArea(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.lg),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -976,7 +1031,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                               .syncWithHealth();
                           if (ctx.mounted) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
+                              fitSnackBar(
                                 content: Text(
                                   ok ? 'Synced from Health' : 'Health access unavailable on this device',
                                 ),
@@ -1094,7 +1149,7 @@ class _StepSourcesRow extends StatelessWidget {
                   : numFmt.format(activity.healthSteps),
               activity.healthSteps == null
                   ? 'Watch: not synced'
-                  : '${activity.healthSource ?? 'Watch'}'
+                  : '${HealthVitalsMath.appName(activity.healthSource ?? '')}'
                         '${synced == null ? '' : ', checked ${loc.formatTimeOfDay(TimeOfDay.fromDateTime(synced))}'}',
             ),
           ],
@@ -1104,8 +1159,8 @@ class _StepSourcesRow extends StatelessWidget {
           activity.healthSteps == null
               ? 'Counting live with this phone. Turn on Health Connect to '
                     'include your watch.'
-              : 'Main count: ${activity.healthSource ?? 'watch'} steps at the '
-                    'last check, plus phone steps since then, so it moves live '
+              : 'Main count: ${HealthVitalsMath.appName(activity.healthSource ?? '')} '
+                    'steps at the last check, plus phone steps since then, so it moves live '
                     'as you walk. Never both totals added. Fit One checks '
                     'Health Connect every 5 minutes while open.',
           style: text.labelSmall,

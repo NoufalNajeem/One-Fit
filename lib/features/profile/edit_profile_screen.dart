@@ -1,3 +1,4 @@
+import '../../core/widgets/birth_date_field.dart';
 import '../../core/widgets/name_field.dart';
 
 import 'dart:math' as math;
@@ -17,6 +18,7 @@ import '../../core/utils/profile_edit.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/widgets/value_adjuster.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/undo_snack_bar.dart';
 
 /// Change name, body details, activity and goal after setup. Saving updates
 /// every calculation in the app at once (calories, protein, water, diet).
@@ -115,7 +117,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     );
     Navigator.of(context).pop();
     messenger.showSnackBar(
-      SnackBar(content: Text('Saved. Your target is now $kcal kcal a day.')),
+      fitSnackBar(content: Text('Saved. Your target is now $kcal kcal a day.')),
     );
   }
 
@@ -239,20 +241,22 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ValueAdjuster(
-              label: 'Birth year',
-              value: _draft.birthYear.toDouble(),
-              min: (nowYear - HealthCalculators.maxAge).toDouble(),
-              max: (nowYear - HealthCalculators.minAge).toDouble(),
-              step: 1,
-              valueText: '${_draft.birthYear} ($age yrs)',
-              inputText: '${_draft.birthYear}',
-              inputSuffix: '',
-              decimalInput: false,
-              parseInput: (t) => double.tryParse(t.trim()),
-              onChanged: (v) => _set(_draft.copyWith(birthYear: v.round())),
+            BirthDateField(
+              value: _draft.birthDate,
+              ageText: (d) => '${_draft.copyWith(birthDate: d).age} yrs',
+              onChanged: (d) => _set(_draft.copyWith(birthDate: d)),
             ),
-            const SizedBox(height: Gap.xs),
+            if (_draft.birthDate == null) ...[
+              const SizedBox(height: Gap.xxs),
+              Text(
+                'Born in ${_draft.birthYear} ($age yrs). Add the full date '
+                'for exact targets.',
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: Gap.md),
             ValueAdjuster(
               label: 'Height',
               value: _draft.heightCm,
@@ -350,7 +354,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final metric = _units == UnitSystem.metric;
 
     Widget goalWeight() {
-      final lose = goalType == GoalType.lose;
+      final lose = goalType.losing;
       final low = lose
           ? math.max(
               HealthCalculators.minWeightKg,
@@ -431,12 +435,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           children: GoalType.values
               .map(
                 (g) => ChoiceChip(
-                  label: Text(g.label),
+                  label: Text(g.short),
                   selected: goalType == g,
                   onSelected: (_) => _setGoal(g),
                 ),
               )
               .toList(),
+        ),
+        const SizedBox(height: Gap.xxs),
+        Text(
+          '${goalType.label}: ${goalType.subtitle.toLowerCase()}.',
+          style: text.bodySmall?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
         ),
         if (goalType != GoalType.maintain) ...[
           const SizedBox(height: Gap.sm),

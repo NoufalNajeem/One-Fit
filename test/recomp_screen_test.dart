@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/onboarding_helper.dart';
+
 Future<void> _pumpRecomp(WidgetTester tester) async {
   // Tall viewport so lazily built list children and the sheet's buttons exist.
   tester.view.physicalSize = const Size(420, 3200);
@@ -93,7 +95,7 @@ void main() {
     await tester.tap(find.text('Lose fat, keep muscle'));
     await _settle(tester);
     expect(container.read(userProfileProvider).bodyGoal, BodyGoal.cut);
-    expect(container.read(userProfileProvider).goalType, GoalType.lose);
+    expect(container.read(userProfileProvider).goalType, GoalType.fatLoss);
 
     await tester.tap(find.text('Lose fat, keep muscle'));
     await _settle(tester);
@@ -110,7 +112,7 @@ void main() {
     await _settle(tester);
     final plan = container.read(nutritionPlanProvider);
     expect(plan.targetCalories, lessThan(plan.tdee));
-    expect(container.read(userProfileProvider).goalType, GoalType.lose);
+    expect(container.read(userProfileProvider).goalType, GoalType.fatLoss);
   });
 
   testWidgets('measurement sheet validates, saves and updates the assessment', (
@@ -191,6 +193,7 @@ void main() {
     await tester.pump(Motion.long);
     await tester.tap(find.text('Get started'));
     await tester.pump(Motion.medium);
+    await pickBirthDate(tester);
     await tester.tap(find.text('Next'));
     await tester.pump(Motion.medium);
     await tester.tap(find.text('Skip'));
@@ -248,7 +251,7 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     await tester.tap(find.text('Progress'));
     await _settle(tester);
-    expect(find.text('Weight trend'), findsOneWidget);
+    expect(find.text('Your progress'), findsOneWidget);
     expect(find.text('Log weight'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

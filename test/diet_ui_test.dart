@@ -139,6 +139,49 @@ void main() {
     });
   });
 
+  testWidgets('Daily log links to Your diet: Create, then Log your diet', (
+    tester,
+  ) async {
+    final c = await pump(
+      tester,
+      const NutritionScreen(),
+      size: const Size(390, 2600),
+    );
+    final create = find.text('Create your diet');
+    await tester.scrollUntilVisible(
+      create,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('No diet plan yet'), findsOneWidget);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Create my diet'),
+      findsOneWidget,
+      reason: 'Your diet tab is open',
+    );
+    await makePlan(c, tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Daily log'));
+    await tester.pumpAndSettle();
+    final log = find.text('Log your diet');
+    await tester.scrollUntilVisible(
+      log,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Your diet plan'), findsOneWidget);
+    expect(find.textContaining('4 meals'), findsOneWidget);
+    await tester.tap(log);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Log meal'),
+      findsWidgets,
+      reason: 'Your diet plan is open',
+    );
+  });
+
   group('before a plan exists', () {
     testWidgets('intro explains the feature and shows the disclaimer', (
       tester,

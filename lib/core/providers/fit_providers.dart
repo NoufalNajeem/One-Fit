@@ -1,3 +1,5 @@
+import 'cycle_provider.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -10,6 +12,7 @@ import '../services/notification_service.dart';
 import '../services/online_food_service.dart';
 import '../services/secret_store.dart';
 import 'diet_providers.dart';
+import 'vitals_provider.dart';
 import '../services/progress_photo_service.dart';
 import '../storage/fit_storage.dart';
 import '../utils/haptics.dart';
@@ -60,7 +63,7 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
   }
 }
 
-/// Dark/light by time of day (Settings > Display). Off by default.
+/// Dark/light by time of day (Settings > Display). On for new installs.
 class ThemeScheduleNotifier extends Notifier<ThemeSchedule> {
   @override
   ThemeSchedule build() => FitStorage.loadThemeSchedule();
@@ -110,6 +113,29 @@ class NavTabNotifier extends Notifier<int> {
 
 final navTabProvider = NotifierProvider<NavTabNotifier, int>(
   NavTabNotifier.new,
+);
+
+/// A sub-tab to open on one of the tab pages (from Kai): [tab] is the
+/// bottom-bar tab id, [sub] the tab inside it (Nutrition: Daily log, Food
+/// search, Your diet, Calculator; Workouts: Plan, Exercises, History;
+/// Profile: Progress, Recomp, Settings, Guide).
+class PageRequest {
+  const PageRequest(this.tab, this.sub);
+
+  final int tab;
+  final int sub;
+}
+
+class PageRequestNotifier extends Notifier<PageRequest?> {
+  @override
+  PageRequest? build() => null;
+
+  void request(int tab, int sub) => state = PageRequest(tab, sub);
+  void done() => state = null;
+}
+
+final pageRequestProvider = NotifierProvider<PageRequestNotifier, PageRequest?>(
+  PageRequestNotifier.new,
 );
 
 /// "Open food search with the keyboard up" requests (from Quick add). The
@@ -251,6 +277,20 @@ class UserProfileNotifier extends Notifier<UserProfile> {
     }
     await FitStorage.deleteAllData();
     state = UserProfile.initial();
+    await _reloadData();
+  }
+
+  /// Re-reads everything from Hive after cloud sync wrote into it (sign-in
+  /// on a new phone) or emptied it (sign-out).
+  Future<void> reloadFromStorage() async {
+    state = FitStorage.loadProfile();
+    await _reloadData();
+  }
+
+  Future<void> _reloadData() async {
+    ref.invalidate(themeModeProvider);
+    ref.invalidate(dietPlansProvider);
+    ref.invalidate(healthVitalsProvider);
     ref.invalidate(bodyMeasurementsProvider);
     ref.invalidate(progressPhotosProvider);
     ref.invalidate(dietPlanProvider);
@@ -262,6 +302,9 @@ class UserProfileNotifier extends Notifier<UserProfile> {
     ref.invalidate(stepHistoryProvider);
     ref.invalidate(routinesProvider);
     ref.invalidate(workoutSessionsProvider);
+    ref.invalidate(cycleProvider);
+    // Cancels cycle reminders now that the data is gone.
+    await ref.read(cycleProvider.notifier).reschedule();
   }
 }
 
@@ -297,7 +340,10 @@ class FoodLogNotifier extends Notifier<List<FoodLogEntry>> {
     DateTime? timestamp,
   }) async {
     Haptics.light();
-    final now = timestamp ?? DateTime.now();
+    // Without a time: now for the current meal, the meal's usual time for
+    // one already past today (so the day reads in order).
+    final clockNow = DateTime.now();
+    final now = timestamp ?? MealSlot.logTime(mealSlot, clockNow, clockNow);
     final adjusted = HealthCalculators.applyOilLevel(
       food,
       oilLevel,
@@ -308,7 +354,9 @@ class FoodLogNotifier extends Notifier<List<FoodLogEntry>> {
         : null;
     final labelSuffix = appliedOil != null ? ' (${appliedOil.label})' : '';
     final entry = FoodLogEntry(
-      id: 'food_${now.microsecondsSinceEpoch}',
+      // From the clock, not the log time, so two foods logged to the same
+      // past meal never share an id.
+      id: 'food_${DateTime.now().microsecondsSinceEpoch}',
       foodId: food.id,
       foodName: food.name,
       servingLabel: '${food.servingLabel}$labelSuffix',
@@ -327,29 +375,8 @@ class FoodLogNotifier extends Notifier<List<FoodLogEntry>> {
       state = [entry, ...state];
     }
     await FitStorage.addFoodLog(entry);
+    _bump();
     return entry;
-  }
-
-  /// Logs every component food item in a multi-item combo as individual entries
-  /// so meal macros, oil/protein quality, and deletion stay accurate.
-  Future<List<FoodLogEntry>> logFoodCombo({
-    required List<FoodItem> items,
-    required MealSlot mealSlot,
-    OilLevel? oilLevel,
-    DateTime? timestamp,
-  }) async {
-    final baseTime = timestamp ?? DateTime.now();
-    final entries = <FoodLogEntry>[];
-    for (var i = 0; i < items.length; i++) {
-      final entry = await logFood(
-        food: items[i],
-        mealSlot: mealSlot,
-        oilLevel: oilLevel,
-        timestamp: baseTime.add(Duration(microseconds: i * 10)),
-      );
-      entries.add(entry);
-    }
-    return entries;
   }
 
   /// Logs ready-made meal items (from the meal builder or a saved diet
@@ -361,7 +388,8 @@ class FoodLogNotifier extends Notifier<List<FoodLogEntry>> {
   }) async {
     if (items.isEmpty) return const [];
     Haptics.light();
-    final base = timestamp ?? DateTime.now();
+    final clockNow = DateTime.now();
+    final base = timestamp ?? MealSlot.logTime(mealSlot, clockNow, clockNow);
     final entries = <FoodLogEntry>[
       for (var i = 0; i < items.length; i++)
         FoodLogEntry(
@@ -387,6 +415,7 @@ class FoodLogNotifier extends Notifier<List<FoodLogEntry>> {
     for (final e in entries) {
       await FitStorage.addFoodLog(e);
     }
+    _bump();
     return entries;
   }
 
@@ -397,12 +426,29 @@ class FoodLogNotifier extends Notifier<List<FoodLogEntry>> {
         ..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
     }
     await FitStorage.addFoodLog(entry);
+    _bump();
   }
 
   Future<void> removeFood(String id) async {
     state = state.where((e) => e.id != id).toList();
     await FitStorage.removeFoodLog(id);
+    _bump();
   }
+
+  /// Replaces a logged food (new amount, meal or day), keeping its id.
+  Future<void> updateEntry(FoodLogEntry updated) async {
+    final todayKey = ref.read(currentDateKeyProvider);
+    final rest = state.where((e) => e.id != updated.id);
+    state = [
+      ...rest,
+      if (FitStorage.dateKey(updated.loggedAt) == todayKey) updated,
+    ]..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+    await FitStorage.addFoodLog(updated);
+    _bump();
+  }
+
+  /// Tells views of past days (which read storage) to reload.
+  void _bump() => ref.read(foodLogRevisionProvider.notifier).bump();
 }
 
 final foodLogProvider = NotifierProvider<FoodLogNotifier, List<FoodLogEntry>>(
@@ -521,15 +567,6 @@ class UsdaApiKeyNotifier extends Notifier<String> {
       state = k;
     }
   }
-
-  /// True when the key in use is the one built into the app (no own key
-  /// typed in Settings).
-  bool get isBuiltIn =>
-      state.isNotEmpty && state == UsdaFoodSource.configuredKey;
-
-  /// "••••FgP" style: enough to recognise the key, never the whole of it.
-  static String masked(String key) =>
-      key.length <= 4 ? '••••' : '••••${key.substring(key.length - 4)}';
 }
 
 final usdaApiKeyProvider = NotifierProvider<UsdaApiKeyNotifier, String>(
@@ -570,6 +607,58 @@ class DailyNutritionTotals {
 }
 
 /// Pure aggregation of today's logged food entries (zero invented fallbacks).
+/// Goes up whenever a food log is added, changed or removed, so screens that
+/// read past days from storage reload.
+class FoodLogRevisionNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
+final foodLogRevisionProvider = NotifierProvider<FoodLogRevisionNotifier, int>(
+  FoodLogRevisionNotifier.new,
+);
+
+/// The day shown in Nutrition > Daily log (date only). Null means today.
+class FoodLogDayNotifier extends Notifier<DateTime?> {
+  @override
+  DateTime? build() => null;
+
+  void show(DateTime? day) {
+    if (day == null) {
+      state = null;
+      return;
+    }
+    final d = DateTime(day.year, day.month, day.day);
+    final now = DateTime.now();
+    state = d == DateTime(now.year, now.month, now.day) ? null : d;
+  }
+}
+
+final foodLogDayProvider = NotifierProvider<FoodLogDayNotifier, DateTime?>(
+  FoodLogDayNotifier.new,
+);
+
+/// Food logged on the day with [dateKey] (yyyy-MM-dd), newest first.
+final dayFoodLogProvider = Provider.family<List<FoodLogEntry>, String>((
+  ref,
+  dateKey,
+) {
+  final today = ref.watch(currentDateKeyProvider);
+  if (dateKey == today) return ref.watch(foodLogProvider);
+  ref.watch(foodLogRevisionProvider);
+  return FitStorage.loadFoodLogsForDateKey(dateKey);
+});
+
+/// Totals for a list of logged foods.
+DailyNutritionTotals totalsOf(List<FoodLogEntry> logs) => DailyNutritionTotals(
+  calories: logs.fold(0, (s, e) => s + e.calories),
+  proteinG: logs.fold(0, (s, e) => s + e.proteinG),
+  carbsG: logs.fold(0, (s, e) => s + e.carbsG),
+  fatG: logs.fold(0, (s, e) => s + e.fatG),
+);
+
 final todayNutritionTotalsProvider = Provider<DailyNutritionTotals>((ref) {
   final logs = ref.watch(foodLogProvider);
   return DailyNutritionTotals(
@@ -1031,6 +1120,12 @@ final notificationCoordinatorProvider = Provider<void>((ref) {
 
     final dayPlans = ref.read(weeklyDayPlansProvider);
 
+    // 11 PM good night for everyone; no setting.
+    unawaited(
+      NotificationService.instance.syncBedtimeReminder(
+        enabled: profile.onboardingComplete,
+      ),
+    );
     unawaited(
       NotificationService.instance.syncWeeklyCheckInReminder(
         enabled:

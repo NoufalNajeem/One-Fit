@@ -20,11 +20,20 @@ abstract final class ProfileEdit {
       return 'Weight must be between ${HealthCalculators.minWeightKg.round()} and ${HealthCalculators.maxWeightKg.round()} kg.';
     }
     final goal = draft.goalWeightKg;
-    if (draft.goalType != GoalType.maintain && goal != null) {
+    if (draft.goalType != GoalType.maintain) {
+      // Without a goal weight the check still catches a losing goal at the
+      // lowest healthy weight.
       return GoalWeight.check(
         goal: draft.goalType,
         currentKg: draft.weightKg,
-        goalKg: goal,
+        goalKg:
+            goal ??
+            GoalWeight.suggest(
+              goal: draft.goalType,
+              weightKg: draft.weightKg,
+              heightCm: draft.heightCm,
+            ) ??
+            draft.weightKg,
         heightCm: draft.heightCm,
       ).error;
     }
@@ -48,8 +57,12 @@ abstract final class ProfileEdit {
     // calories and the Recomp tab never point in different directions.
     if (original.goalType != next.goalType) {
       next = switch (next.goalType) {
-        GoalType.lose => next.copyWith(bodyGoal: BodyGoal.cut),
+        // Lose fat and Gain muscle are the Recomp tab's cut and lean bulk;
+        // plain weight loss or gain has no body-composition goal.
+        GoalType.fatLoss => next.copyWith(bodyGoal: BodyGoal.cut),
         GoalType.gain => next.copyWith(bodyGoal: BodyGoal.leanBulk),
+        GoalType.lose ||
+        GoalType.weightGain => next.copyWith(clearBodyGoal: true),
         GoalType.maintain =>
           next.bodyGoal == BodyGoal.recomp
               ? next
@@ -97,6 +110,7 @@ abstract final class ProfileEdit {
       a.name != b.name ||
       a.sex != b.sex ||
       a.birthYear != b.birthYear ||
+      a.birthDate != b.birthDate ||
       a.heightCm != b.heightCm ||
       a.weightKg != b.weightKg ||
       a.activityLevel != b.activityLevel ||

@@ -1,3 +1,5 @@
+import 'package:clock/clock.dart';
+
 import '../../core/widgets/name_field.dart';
 
 import 'dart:async';
@@ -22,11 +24,15 @@ import '../../core/utils/health_calculators.dart';
 import '../../core/utils/unit_converter.dart';
 import '../../core/utils/workout_analytics.dart';
 import '../../core/utils/workout_calories.dart';
+import '../../core/widgets/exercise_thumb.dart';
 import '../../core/widgets/progress_ring.dart';
 import '../learn/learn_screen.dart';
 import 'exercise_picker_sheet.dart';
 import 'heart_rate_pill.dart';
+import 'routine_builder_page.dart';
+import 'move_guide.dart';
 import 'session_summary_sheet.dart';
+import '../../core/utils/workout_log_order.dart';
 import '../../core/utils/haptics.dart';
 
 enum _SessionPhase { warmup, workout, cooldown }
@@ -58,12 +64,61 @@ class SessionPlayerScreen extends ConsumerStatefulWidget {
   /// the player picks up at the exercise and part it was left on.
   final bool resume;
 
+  /// How many players are open (0 or 1), so a tap on the workout
+  /// notification does not open a second one.
+  static int openCount = 0;
+
   @override
   ConsumerState<SessionPlayerScreen> createState() =>
       _SessionPlayerScreenState();
 }
 
-class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
+/// Column titles above the set rows.
+class _SetTableHeader extends StatelessWidget {
+  const _SetTableHeader({required this.weightUnit, required this.repsLabel});
+
+  final String weightUnit;
+  final String repsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.labelSmall;
+    Widget cell(String t, {int flex = 0, double? width}) {
+      final child = Text(t, textAlign: TextAlign.center, style: style);
+      return width != null
+          ? SizedBox(width: width, child: child)
+          : Expanded(flex: flex, child: child);
+    }
+
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.xxs, vertical: 2),
+        child: Row(
+          children: [
+            cell('SET', width: 44),
+            cell('PREVIOUS', flex: 3),
+            const SizedBox(width: Gap.xxs),
+            cell(weightUnit, flex: 2),
+            const SizedBox(width: Gap.xs),
+            cell(repsLabel, flex: 2),
+            const SizedBox(width: Gap.xs),
+            SizedBox(
+              width: 44,
+              child: Icon(
+                LucideIcons.check,
+                size: 14,
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen>
+    with WidgetsBindingObserver {
   late WorkoutSession _session;
   late List<Exercise> _exercises;
   late List<PlannedExercise> _planned;
@@ -96,8 +151,6 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
   int? _lastActualRestSeconds;
   bool _restRunning = false;
 
-  late double _weightStepKg;
-
   /// Average and peak from a Bluetooth heart rate monitor, while timed.
   final HeartRateStats _hrStats = HeartRateStats();
   final Map<String, TextEditingController> _weightControllers = {};
@@ -110,13 +163,14 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    SessionPlayerScreen.openCount++;
+    WidgetsBinding.instance.addObserver(this);
     _session = widget.session;
     _exercises = List<Exercise>.from(widget.exercises);
     ref.listenManual<BleDevicesState>(bleDevicesProvider, (prev, next) {
       if (next.bpm == null || next.bpmAt == prev?.bpmAt) return;
       if (_started && !_paused && !_closing) _hrStats.add(next.bpm!);
     });
-    _weightStepKg = FitStorage.loadWeightStepKg();
 
     final catalog =
         ref.read(bundledExercisesProvider).value ?? widget.exercises;
@@ -166,8 +220,15 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
             : _phasePlan.cooldowns;
         _initPrepTimerFor(list.first);
       }
+      // The clock kept running while the person was away (up to a limit).
+      _session = _session.advanceClock(clock.now());
+      // A session saved while paused (or before this version) restarts now.
+      if (_session.lastTickAt == null) {
+        _session = _session.copyWith(lastTickAt: clock.now());
+      }
       _elapsed.value = _session.elapsedSeconds;
       _startClock();
+      NotificationService.instance.cancelWorkoutInProgress();
     } else {
       _phase = _SessionPhase.workout;
     }
@@ -200,10 +261,65 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     _elapsedTimer?.cancel();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || !_started || _paused || !_session.isInProgress) return;
-      _session = _session.copyWith(elapsedSeconds: _session.elapsedSeconds + 1);
-      _elapsed.value = _session.elapsedSeconds;
+      _tick();
       if (_session.elapsedSeconds % 10 == 0) unawaited(_save());
     });
+  }
+
+  /// Counts from the wall clock, so time keeps adding up even when ticks
+  /// stop (screen off, app in the background).
+  void _tick() {
+    _session = _session.advanceClock(clock.now());
+    _elapsed.value = _session.elapsedSeconds;
+  }
+
+  /// The part of a second already run when Pause was pressed, so it is not
+  /// lost on Resume.
+  Duration _pauseCarry = Duration.zero;
+
+  void _togglePause() {
+    setState(() {
+      final now = clock.now();
+      if (_paused) {
+        _session = _session.copyWith(lastTickAt: now.subtract(_pauseCarry));
+      } else {
+        _tick();
+        final tick = _session.lastTickAt;
+        _pauseCarry = tick == null ? Duration.zero : now.difference(tick);
+        if (_pauseCarry.isNegative || _pauseCarry.inSeconds > 0) {
+          _pauseCarry = Duration.zero;
+        }
+        _session = _session.copyWith(lastTickAt: null);
+      }
+      _paused = !_paused;
+    });
+    unawaited(_save());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_started || _closing || !_session.isInProgress) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (!_paused) _tick();
+      unawaited(_save());
+      NotificationService.instance.showWorkoutInProgress(
+        name: _session.dayLabel ?? _session.routineName,
+        elapsedSeconds: _session.elapsedSeconds,
+        exercise: _nextExerciseName(),
+      );
+    } else if (state == AppLifecycleState.resumed) {
+      if (!_paused) setState(_tick);
+      NotificationService.instance.cancelWorkoutInProgress();
+    }
+  }
+
+  /// The first exercise with a set still to do.
+  String? _nextExerciseName() {
+    for (final ex in _exercises) {
+      if (_setsFor(ex.id).any((s) => !s.completed)) return ex.name;
+    }
+    return null;
   }
 
   /// Presses Start: the clock begins, the session is stored, and the
@@ -212,7 +328,8 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     if (_started) return;
     Haptics.medium();
     _session = _session.copyWith(
-      startedAt: DateTime.now(),
+      startedAt: clock.now(),
+      lastTickAt: clock.now(),
       dayLabel: _isCustom && _nameCtrl.text.trim().isNotEmpty
           ? _nameCtrl.text.trim()
           : null,
@@ -250,10 +367,13 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
 
   @override
   void dispose() {
+    SessionPlayerScreen.openCount--;
+    WidgetsBinding.instance.removeObserver(this);
     _elapsedTimer?.cancel();
     _elapsed.dispose();
     _nameCtrl.dispose();
     _restTimer?.cancel();
+    _restOverTimer?.cancel();
     _prepTimer?.cancel();
     _confetti.dispose();
     for (final c in _weightControllers.values) {
@@ -404,20 +524,6 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     }
   }
 
-  void _startCooldown() {
-    _finishActiveRestInterval();
-    if (_phasePlan.cooldowns.isEmpty) {
-      _finishWorkout();
-      return;
-    }
-    setState(() {
-      _phase = _SessionPhase.cooldown;
-      _prepIndex = 0;
-      _initPrepTimerFor(_phasePlan.cooldowns.first);
-    });
-    unawaited(_save());
-  }
-
   List<WorkoutSetLog> _setsFor(String exerciseId) {
     return _session.setLogs.where((s) => s.exerciseId == exerciseId).toList()
       ..sort((a, b) => a.setIndex.compareTo(b.setIndex));
@@ -447,6 +553,28 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     NotificationService.instance.cancelRestTimer();
   }
 
+  /// Every exercise still to do is open (its sets showing) unless the
+  /// person closed it; finished ones close and move to the bottom unless
+  /// the person opened one again.
+  final _closedIds = <String>{};
+  final _reopenedDoneIds = <String>{};
+
+  bool _allDone(String id) {
+    final sets = _setsFor(id);
+    return sets.isNotEmpty && sets.every((s) => s.completed);
+  }
+
+  bool _isOpen(String id) =>
+      _allDone(id) ? _reopenedDoneIds.contains(id) : !_closedIds.contains(id);
+
+  void _setOpen(String id, bool open) => setState(() {
+    if (_allDone(id)) {
+      open ? _reopenedDoneIds.add(id) : _reopenedDoneIds.remove(id);
+    } else {
+      open ? _closedIds.remove(id) : _closedIds.add(id);
+    }
+  });
+
   Future<void> _toggleSet(WorkoutSetLog target) async {
     final nextDone = !target.completed;
     int? restTakenForThisSet;
@@ -459,7 +587,7 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
       if (s.exerciseId == target.exerciseId && s.setIndex == target.setIndex) {
         return s.copyWith(
           completed: nextDone,
-          completedAt: nextDone ? DateTime.now() : null,
+          completedAt: nextDone ? clock.now() : null,
           actualRestSeconds: restTakenForThisSet ?? s.actualRestSeconds,
         );
       }
@@ -468,12 +596,21 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
 
     setState(() {
       _session = _session.copyWith(setLogs: updatedLogs);
+      // Last set of this exercise done: it closes and moves to the bottom.
+      if (nextDone &&
+          updatedLogs
+              .where((s) => s.exerciseId == target.exerciseId)
+              .every((s) => s.completed)) {
+        _reopenedDoneIds.remove(target.exerciseId);
+      }
     });
     await _save();
 
-    if (nextDone && _exercises.isNotEmpty) {
+    final exIdx = _exercises.indexWhere((e) => e.id == target.exerciseId);
+    if (nextDone && exIdx >= 0) {
       Haptics.light();
-      final planned = _plannedFor(_exercises[_exerciseIndex]);
+      _exerciseIndex = exIdx;
+      final planned = _plannedFor(_exercises[exIdx]);
       final restSecs = planned.restSeconds > 0
           ? planned.restSeconds
           : _session.defaultRestSeconds;
@@ -495,35 +632,7 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     await _save();
   }
 
-  Future<void> _adjustSetWeight(
-    WorkoutSetLog target,
-    double deltaDisplayUnits,
-    UnitSystem units,
-  ) async {
-    final currentDisplay = target.weightKg == null
-        ? 0.0
-        : (units == UnitSystem.imperial
-              ? UnitConverter.kgToLb(target.weightKg!)
-              : target.weightKg!);
-    final nextDisplay = (currentDisplay + deltaDisplayUnits).clamp(0.0, 1000.0);
-    final nextKg = units == UnitSystem.imperial
-        ? UnitConverter.lbToKg(nextDisplay)
-        : nextDisplay;
-    final nextSet = target.copyWith(weightKg: nextKg);
-    _syncWeightControllerText(nextSet, units);
-    await _updateSet(nextSet);
-  }
-
-  Future<void> _adjustSetReps(WorkoutSetLog target, int delta) async {
-    final nextReps = (target.reps + delta).clamp(0, 999);
-    final nextSet = target.copyWith(reps: nextReps);
-    _syncRepsControllerText(nextSet);
-    await _updateSet(nextSet);
-  }
-
-  Future<void> _addSetToCurrent() async {
-    if (_exercises.isEmpty) return;
-    final ex = _exercises[_exerciseIndex];
+  Future<void> _addSetTo(Exercise ex) async {
     final current = _setsFor(ex.id);
     final last = current.isNotEmpty ? current.last : null;
     final newSet = WorkoutSetLog(
@@ -569,76 +678,234 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
 
   /// A small caption, then [-] [number box] [+]. The keyboard's Done key (or a
   /// tap anywhere else) ends typing, so no cursor is left blinking.
-  Widget _numberStepper({
-    required String caption,
-    required TextEditingController controller,
-    required bool decimal,
-    required String decreaseTip,
-    required String increaseTip,
-    required VoidCallback onDecrease,
-    required VoidCallback onIncrease,
-    required ValueChanged<String> onChanged,
-    String? hint,
+  /// One set as one compact row: type badge, previous, weight, reps, done.
+  /// Swipe left to delete (when there is more than one set).
+  Widget _setRow(
+    WorkoutSetLog s, {
+    required bool canDelete,
+    required UnitSystem units,
+    WorkoutSetLog? prev,
   }) {
     final text = context.text;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: Gap.xxs, bottom: 2),
-          child: Text(caption, style: text.labelSmall),
+    final fit = context.fit;
+    final colors = context.colors;
+    final wCtrl = _weightCtrlFor(s, units);
+    final rCtrl = _repsCtrlFor(s);
+    final prevText = prev == null
+        ? '—'
+        : (prev.weightKg != null && prev.weightKg! > 0
+              ? '${UnitConverter.formatWeight(prev.weightKg!, units).replaceAll(' ', '')} × ${prev.reps}'
+              : '${prev.reps}${prev.isTimed ? ' s' : ''}');
+    final badge = switch (s.setType) {
+      SetType.working => '${s.setIndex + 1}',
+      SetType.warmup => 'W',
+      SetType.dropSet => 'D',
+      SetType.failure => 'F',
+    };
+    final badgeColor = switch (s.setType) {
+      SetType.working => colors.onSurface,
+      SetType.warmup => fit.fat,
+      SetType.dropSet => fit.carbs,
+      SetType.failure => colors.error,
+    };
+
+    Widget field(
+      TextEditingController c, {
+      required bool decimal,
+      required String label,
+      required ValueChanged<String> onChanged,
+      String? hint,
+    }) => Semantics(
+      label: label,
+      textField: true,
+      child: TextField(
+        controller: c,
+        keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+        textInputAction: TextInputAction.done,
+        textAlign: TextAlign.center,
+        style: text.titleMedium,
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(
+            decimal ? RegExp(r'[0-9.,]') : RegExp(r'[0-9]'),
+          ),
+        ],
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: hint,
+          filled: true,
+          fillColor: s.completed
+              ? Colors.transparent
+              : colors.surfaceContainerHigh,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(Gap.xs),
+            borderSide: BorderSide.none,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 2,
+            vertical: 10,
+          ),
         ),
-        Row(
-          children: [
-            IconButton(
-              tooltip: decreaseTip,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
-              onPressed: onDecrease,
-              icon: const Icon(LucideIcons.minus, size: 16),
-            ),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-                textInputAction: TextInputAction.done,
-                textAlign: TextAlign.center,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(
-                    decimal ? RegExp(r'[0-9.,]') : RegExp(r'[0-9]'),
-                  ),
-                ],
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: hint,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 12,
-                  ),
+        onChanged: onChanged,
+        onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+      ),
+    );
+
+    final row = Container(
+      margin: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.symmetric(horizontal: Gap.xxs, vertical: 4),
+      decoration: BoxDecoration(
+        color: s.completed ? fit.steps.withValues(alpha: 0.14) : null,
+        borderRadius: BorderRadius.circular(Gap.xs),
+      ),
+      child: Row(
+        children: [
+          // Set type: tap the badge to change it.
+          SizedBox(
+            width: 44,
+            child: PopupMenuButton<SetType>(
+              tooltip: 'Set ${s.setIndex + 1}, ${s.setType.label}. Change type',
+              initialValue: s.setType,
+              onSelected: (t) => _updateSet(s.copyWith(setType: t)),
+              itemBuilder: (_) => [
+                for (final t in SetType.values)
+                  PopupMenuItem(value: t, child: Text(t.label)),
+              ],
+              child: Container(
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(Gap.xs),
                 ),
-                onChanged: onChanged,
-                onSubmitted: (_) =>
-                    FocusManager.instance.primaryFocus?.unfocus(),
-                onTapOutside: (_) =>
-                    FocusManager.instance.primaryFocus?.unfocus(),
+                child: Text(
+                  badge,
+                  style: text.titleSmall?.copyWith(color: badgeColor),
+                ),
               ),
             ),
-            IconButton(
-              tooltip: increaseTip,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
-              onPressed: onIncrease,
-              icon: const Icon(LucideIcons.plus, size: 16),
+          ),
+          // Previous: tap to copy it into this set.
+          Expanded(
+            flex: 3,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(Gap.xs),
+              onTap: prev == null
+                  ? null
+                  : () {
+                      final kg = prev.weightKg;
+                      final copied = s.copyWith(
+                        weightKg: kg,
+                        clearWeight: kg == null,
+                        reps: prev.reps,
+                      );
+                      _syncWeightControllerText(copied, units);
+                      _syncRepsControllerText(copied);
+                      _updateSet(
+                        s.copyWith(
+                          weightKg: kg,
+                          clearWeight: kg == null,
+                          reps: prev.reps,
+                        ),
+                      );
+                    },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: Gap.xs),
+                child: Text(
+                  prevText,
+                  textAlign: TextAlign.center,
+                  style: text.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
-          ],
+          ),
+          const SizedBox(width: Gap.xxs),
+          Expanded(
+            flex: 2,
+            child: s.isTimed
+                ? Center(child: Text('—', style: text.titleMedium))
+                : field(
+                    wCtrl,
+                    decimal: true,
+                    hint: '—',
+                    label: 'Set ${s.setIndex + 1} weight',
+                    onChanged: (txt) {
+                      final v = double.tryParse(
+                        txt.trim().replaceAll(',', '.'),
+                      );
+                      final kg = v == null
+                          ? null
+                          : (units == UnitSystem.imperial
+                                ? UnitConverter.lbToKg(v)
+                                : v);
+                      _updateSet(
+                        s.copyWith(weightKg: kg, clearWeight: kg == null),
+                      );
+                    },
+                  ),
+          ),
+          const SizedBox(width: Gap.xs),
+          Expanded(
+            flex: 2,
+            child: field(
+              rCtrl,
+              decimal: false,
+              label: 'Set ${s.setIndex + 1} ${s.isTimed ? 'seconds' : 'reps'}',
+              onChanged: (txt) {
+                final v = int.tryParse(txt.trim());
+                if (v != null && v >= 0) _updateSet(s.copyWith(reps: v));
+              },
+            ),
+          ),
+          const SizedBox(width: Gap.xs),
+          SizedBox(
+            width: 44,
+            height: 44,
+            child: IconButton.filled(
+              tooltip: s.completed ? 'Completed' : 'Mark set done',
+              style: IconButton.styleFrom(
+                backgroundColor: s.completed
+                    ? fit.steps
+                    : colors.surfaceContainerHigh,
+                foregroundColor: s.completed
+                    ? colors.surface
+                    : colors.onSurfaceVariant,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(Gap.xs),
+                ),
+              ),
+              onPressed: () => _toggleSet(s),
+              icon: const Icon(LucideIcons.check, size: 20),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!canDelete) return row;
+    return Dismissible(
+      key: ValueKey('set-${s.exerciseId}-${s.setIndex}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: Gap.md),
+        decoration: BoxDecoration(
+          color: colors.error.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(Gap.xs),
         ),
-      ],
+        child: Icon(LucideIcons.trash2, color: colors.error),
+      ),
+      onDismissed: (_) => _deleteSet(s),
+      child: row,
     );
   }
 
-  Future<void> _pickAndAddExercise({bool swapCurrent = false}) async {
+  Future<void> _pickAndAddExercise({Exercise? swap}) async {
+    final swapCurrent = swap != null;
     final chosen = await showExercisePicker(
       context,
       title: swapCurrent ? 'Swap exercise' : 'Add exercise',
@@ -658,9 +925,12 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
 
     _planModified = true;
     setState(() {
-      if (swapCurrent && _exercises.isNotEmpty) {
-        final oldEx = _exercises[_exerciseIndex];
-        _exercises[_exerciseIndex] = chosen;
+      final swapAt = swap == null
+          ? -1
+          : _exercises.indexWhere((e) => e.id == swap.id);
+      if (swapAt >= 0) {
+        final oldEx = _exercises[swapAt];
+        _exercises[swapAt] = chosen;
         _planned = [
           for (final p in _planned)
             if (p.exerciseId == oldEx.id) plannedItem else p,
@@ -679,6 +949,77 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
       }
     });
     await _save();
+  }
+
+  /// Removes [ex] from this workout (asks first when sets are done).
+  Future<void> _removeExercise(Exercise ex) async {
+    final done = _setsFor(ex.id).where((s) => s.completed).length;
+    if (done > 0) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dlg) => AlertDialog(
+          title: Text('Remove ${ex.name}?'),
+          content: Text(
+            '$done done ${done == 1 ? 'set' : 'sets'} will be removed from '
+            'this workout.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dlg, false),
+              child: const Text('Keep'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dlg, true),
+              child: const Text('Remove'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    _planModified = true;
+    setState(() {
+      _exercises.removeWhere((e) => e.id == ex.id);
+      _planned = _planned.where((p) => p.exerciseId != ex.id).toList();
+      _session = _session.copyWith(
+        setLogs: _session.setLogs.where((l) => l.exerciseId != ex.id).toList(),
+      );
+      _exerciseIndex = 0;
+    });
+    await _save();
+  }
+
+  /// Asks, then throws the workout away.
+  Future<void> _discardWorkout() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dlg) => AlertDialog(
+        title: const Text('Discard workout?'),
+        content: const Text(
+          'The time and every set logged in this workout will be deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlg, false),
+            child: const Text('Keep going'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dlg, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    _closing = true;
+    _finishActiveRestInterval();
+    _elapsedTimer?.cancel();
+    _prepTimer?.cancel();
+    await NotificationService.instance.cancelWorkoutInProgress();
+    await ref
+        .read(workoutSessionsProvider.notifier)
+        .discardSession(_session.id);
+    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _reorderExercises() async {
@@ -733,27 +1074,6 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     );
   }
 
-  Future<void> _configureWeightStep() async {
-    final chosen = await showDialog<double>(
-      context: context,
-      builder: (dlgCtx) => SimpleDialog(
-        title: const Text('Weight step increment'),
-        children: [
-          for (final step in [1.25, 2.5, 5.0])
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(dlgCtx, step),
-              child: Text(
-                '$step kg (${(step * 2).toStringAsFixed(step == 1.25 ? 1 : 0)} lb)',
-              ),
-            ),
-        ],
-      ),
-    );
-    if (chosen == null) return;
-    await FitStorage.saveWeightStepKg(chosen);
-    if (mounted) setState(() => _weightStepKg = chosen);
-  }
-
   void _startRest(int seconds) {
     _finishActiveRestInterval();
     setState(() {
@@ -762,6 +1082,8 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
       _restElapsedThisBreak = 0;
       _restRunning = true;
     });
+    _restOverTimer?.cancel();
+    _restJustEnded = false;
     NotificationService.instance.scheduleRestTimerDone(seconds);
     _restTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return;
@@ -773,7 +1095,7 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
           restSeconds: _session.restSeconds + _restElapsedThisBreak,
         );
         _restElapsedThisBreak = 0;
-        Haptics.medium();
+        _alertRestOver();
         SemanticsService.sendAnnouncement(
           View.of(context),
           'Rest complete. Ready for next set.',
@@ -835,10 +1157,12 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
       return;
     }
 
+    if (!_paused) _tick();
     _closing = true;
     _finishActiveRestInterval();
     _elapsedTimer?.cancel();
     _prepTimer?.cancel();
+    unawaited(NotificationService.instance.cancelWorkoutInProgress());
 
     final estKcal = WorkoutCalories.sessionKcal(
       session: _session,
@@ -846,7 +1170,8 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
       profile: ref.read(userProfileProvider),
     );
     final finished = _session.copyWith(
-      finishedAt: DateTime.now(),
+      lastTickAt: null,
+      finishedAt: clock.now(),
       estimatedCalories: estKcal,
       avgHeartRateBpm: _hrStats.average,
       maxHeartRateBpm: _hrStats.maximum,
@@ -905,13 +1230,13 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
             .read(routinesProvider.notifier)
             .saveRoutine(
               WorkoutRoutine(
-                id: 'routine_${DateTime.now().microsecondsSinceEpoch}',
+                id: 'routine_${clock.now().microsecondsSinceEpoch}',
                 name: name.trim(),
                 exerciseIds: _exercises.map((e) => e.id).toList(),
                 weekdays: const [],
                 preferredHour: 18,
                 preferredMinute: 0,
-                createdAt: DateTime.now(),
+                createdAt: clock.now(),
                 plannedExercises: [
                   for (final ex in _exercises)
                     _plannedFor(ex)
@@ -938,6 +1263,7 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
           allSessions: allSessions,
           exerciseNameById: nameById,
           allowEditHistory: false,
+          suggestedStretches: _phasePlan.cooldowns,
         ),
       ),
     );
@@ -992,30 +1318,71 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          // Once started, going back only minimises the workout: the clock
+          // keeps running and a bar at the bottom of the app brings it back.
+          leading: _started
+              ? IconButton(
+                  tooltip: 'Minimise workout',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(LucideIcons.chevronDown),
+                )
+              : null,
           title: Text(
             _isCustom && _session.dayLabel == null
                 ? 'Custom workout'
                 : (_session.dayLabel ?? _session.routineName),
           ),
           actions: [
-            if (_started) ...[
+            if (!_started && _canEditRoutine)
               IconButton(
-                tooltip: 'Weight increment step',
-                onPressed: _configureWeightStep,
-                icon: const Icon(LucideIcons.slidersHorizontal, size: 18),
+                tooltip: 'Edit routine',
+                onPressed: _editRoutine,
+                icon: const Icon(LucideIcons.pencil),
               ),
+            if (_started) ...[
               TextButton(
                 onPressed: _finishWorkout,
-                child: const Text('Finish'),
+                child: const Text('Finish workout'),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'More',
+                icon: const Icon(LucideIcons.ellipsisVertical),
+                onSelected: (v) {
+                  if (v == 'reorder') _reorderExercises();
+                  if (v == 'discard') _discardWorkout();
+                },
+                itemBuilder: (_) => [
+                  if (_exercises.length > 1)
+                    const PopupMenuItem(
+                      value: 'reorder',
+                      child: Text('Reorder exercises'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'discard',
+                    child: Text('Discard workout'),
+                  ),
+                ],
               ),
             ],
           ],
         ),
+        bottomNavigationBar:
+            _started && _phase == _SessionPhase.workout && _exercises.isNotEmpty
+            ? _buildActionBar(context)
+            : null,
         body: Stack(
           children: [
             Column(
               children: [
                 if (_started) _buildStatusBar(context),
+                // Rest stays pinned under the timer, never scrolled away.
+                if (_started &&
+                    _phase == _SessionPhase.workout &&
+                    (_restRunning || _restJustEnded))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Gap.lg),
+                    child: _restRow(context),
+                  ),
                 Expanded(child: body),
               ],
             ),
@@ -1031,6 +1398,51 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  static final ButtonStyle _compact = TextButton.styleFrom(
+    padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
+    minimumSize: const Size(44, 44),
+  );
+
+  /// The main actions where thumbs rest: add an exercise, and finish.
+  /// Stretches are suggested on the summary after finishing.
+  Widget _buildActionBar(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: colors.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.sm, Gap.xs, Gap.sm, Gap.xs),
+          child: Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: () => _pickAndAddExercise(),
+                  icon: const Icon(LucideIcons.plus, size: 18),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Add exercise'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: Gap.xs),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _finishWorkout,
+                  icon: const Icon(LucideIcons.check, size: 18),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Finish workout'),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1091,14 +1503,14 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
                         if (bpm != null)
                           HeartRatePill(
                             bpm: bpm,
-                            age: profile.ageAtYear(DateTime.now().year),
+                            age: profile.ageAtYear(clock.now().year),
                           ),
                       ],
                     ),
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: () => setState(() => _paused = !_paused),
+                  onPressed: _togglePause,
                   icon: Icon(
                     _paused ? LucideIcons.play : LucideIcons.pause,
                     size: 16,
@@ -1111,6 +1523,90 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
         },
       ),
     );
+  }
+
+  /// The routine this session came from, kept up to date when the order
+  /// changes or the routine is edited from here.
+  late WorkoutRoutine? _routine = widget.sourceRoutine;
+
+  /// Week-day plans are edited in the week editor, not here.
+  bool get _canEditRoutine =>
+      _routine != null &&
+      !_routine!.isTemplate &&
+      !_routine!.id.startsWith('week_day_');
+
+  /// Moves an exercise before Start and saves the new order to the routine.
+  Future<void> _reorderReady(int oldIndex, int newIndex) async {
+    setState(() {
+      final moved = _exercises.removeAt(oldIndex);
+      _exercises.insert(newIndex.clamp(0, _exercises.length), moved);
+      final byId = {for (final p in _planned) p.exerciseId: p};
+      _planned = [
+        for (final e in _exercises)
+          byId[e.id] ?? WorkoutAnalytics.plannedFor(e),
+      ];
+    });
+    final r = _routine;
+    if (r == null || r.isTemplate) return;
+    final order = _exercises.map((e) => e.id).toList();
+    final plans = {
+      for (final p in r.effectivePlannedExercises) p.exerciseId: p,
+    };
+    final updated = r.copyWith(
+      exerciseIds: [
+        ...order.where(r.effectiveExerciseIds.contains),
+        ...r.effectiveExerciseIds.where((id) => !order.contains(id)),
+      ],
+      plannedExercises: r.plannedExercises.isEmpty
+          ? r.plannedExercises
+          : [
+              for (final id in order)
+                if (plans[id] != null) plans[id]!,
+              for (final p in r.plannedExercises)
+                if (!order.contains(p.exerciseId)) p,
+            ],
+    );
+    _routine = updated;
+    await ref.read(routinesProvider.notifier).saveRoutine(updated);
+  }
+
+  /// Opens the routine editor, then shows the edited routine here.
+  Future<void> _editRoutine() async {
+    final r = _routine;
+    if (r == null) return;
+    final all = await ref.read(bundledExercisesProvider.future);
+    if (!mounted) return;
+    await showRoutineBuilder(context, ref, all, editing: r);
+    if (!mounted) return;
+    final updated = ref
+        .read(routinesProvider)
+        .where((x) => x.id == r.id)
+        .firstOrNull;
+    if (updated == null) return;
+    final byId = {for (final e in all) e.id: e};
+    for (final e in all) {
+      _allExercisesById[e.id] = e;
+    }
+    final planned = updated.effectivePlannedExercises;
+    setState(() {
+      _routine = updated;
+      _planned = List<PlannedExercise>.from(planned);
+      _exercises = planned
+          .map((p) => byId[p.exerciseId])
+          .whereType<Exercise>()
+          .toList();
+      _session = _session.copyWith(
+        dayLabel: updated.displayLabel,
+        setLogs: WorkoutAnalytics.buildInitialSetLogsForSession(
+          routineId: updated.id,
+          plannedExercises: planned,
+          exerciseById: _allExercisesById,
+          historySessions: ref.read(workoutSessionsProvider),
+          startingSets: 1,
+        ),
+      );
+      _phasePlan = _planPhases();
+    });
   }
 
   void _removeFromReady(Exercise ex) {
@@ -1134,11 +1630,7 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxl),
       children: [
-        Text(
-          _isCustom ? 'Custom workout' : _session.routineName,
-          style: text.headlineMedium,
-        ),
-        const SizedBox(height: Gap.xxs),
+        // The name is in the bar at the top; no second heading here.
         Text(
           'The timer starts when you press Start.',
           style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
@@ -1157,6 +1649,8 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
           _exercises.isEmpty ? 'Exercises' : 'Exercises (${_exercises.length})',
           style: text.titleMedium,
         ),
+        if (_exercises.length > 1)
+          Text('Drag the handle to change the order.', style: text.labelSmall),
         const SizedBox(height: Gap.xs),
         if (_exercises.isEmpty)
           Card(
@@ -1169,21 +1663,52 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
             ),
           )
         else
-          for (final ex in _exercises)
-            Card(
-              child: ListTile(
-                title: Text(ex.name),
-                subtitle: Text(
-                  '${_plannedFor(ex).targetSets} sets, ${ex.defaultReps}',
-                  style: text.bodyMedium,
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: _exercises.length,
+            onReorderItem: _reorderReady,
+            itemBuilder: (_, i) {
+              final ex = _exercises[i];
+              return Card(
+                key: ValueKey('ready-${ex.id}'),
+                margin: const EdgeInsets.only(bottom: Gap.xs),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.only(left: Gap.xxs),
+                  leading: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ReorderableDragStartListener(
+                        index: i,
+                        child: Semantics(
+                          label: 'Drag to move ${ex.name}',
+                          child: Padding(
+                            padding: const EdgeInsets.all(Gap.xs),
+                            child: Icon(
+                              LucideIcons.gripVertical,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                      ExerciseThumb(exercise: ex, size: 44),
+                    ],
+                  ),
+                  title: Text(ex.name),
+                  subtitle: Text(
+                    '${_plannedFor(ex).targetSets} sets, ${ex.defaultReps}',
+                    style: text.bodyMedium,
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Remove ${ex.name}',
+                    icon: const Icon(LucideIcons.x, size: 18),
+                    onPressed: () => _removeFromReady(ex),
+                  ),
                 ),
-                trailing: IconButton(
-                  tooltip: 'Remove ${ex.name}',
-                  icon: const Icon(LucideIcons.x, size: 18),
-                  onPressed: () => _removeFromReady(ex),
-                ),
-              ),
-            ),
+              );
+            },
+          ),
         const SizedBox(height: Gap.xs),
         Align(
           alignment: Alignment.centerLeft,
@@ -1233,15 +1758,104 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     );
   }
 
+  /// Every exercise on one page, each with its sets, like a training log.
   Widget _buildWorkoutPhaseView(
     BuildContext context,
+    UnitSystem units,
+    List<WorkoutSession> allSessions,
+  ) {
+    final text = context.text;
+    final done = _session.completedSets;
+    final total = _session.setLogs.length;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, Gap.xxl),
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: Gap.xs, bottom: Gap.xxs),
+          child: Text(
+            '${_exercises.length} '
+            '${_exercises.length == 1 ? 'exercise' : 'exercises'} · '
+            '$done of $total sets done',
+            style: text.labelMedium,
+          ),
+        ),
+        for (final (i, ex) in workoutLogOrder(
+          _exercises,
+          _session.setLogs,
+        ).indexed)
+          _isOpen(ex.id)
+              ? _exerciseSection(context, ex, i, units, allSessions)
+              : _exerciseClosed(context, ex, i),
+      ],
+    );
+  }
+
+  /// A closed exercise: photo, name and how many sets are done. Tap to
+  /// open it.
+  Widget _exerciseClosed(BuildContext context, Exercise ex, int index) {
+    final fit = context.fit;
+    final colors = context.colors;
+    final text = context.text;
+    final sets = _setsFor(ex.id);
+    final done = sets.where((s) => s.completed).length;
+    final allDone = sets.isNotEmpty && done == sets.length;
+    return Padding(
+      key: ValueKey('exercise-${ex.id}'),
+      padding: EdgeInsets.only(top: index == 0 ? Gap.xs : Gap.sm),
+      child: Material(
+        color: colors.surfaceContainerHigh,
+        borderRadius: Radii.cardBorder,
+        child: InkWell(
+          borderRadius: Radii.cardBorder,
+          onTap: () => _setOpen(ex.id, true),
+          child: Padding(
+            padding: const EdgeInsets.all(Gap.sm),
+            child: Row(
+              children: [
+                ExerciseThumb(exercise: ex, size: 52),
+                const SizedBox(width: Gap.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(ex.name, style: text.titleSmall),
+                      const SizedBox(height: 2),
+                      Text(
+                        allDone
+                            ? 'Done, ${sets.length} ${sets.length == 1 ? 'set' : 'sets'}'
+                            : '$done of ${sets.length} ${sets.length == 1 ? 'set' : 'sets'}',
+                        style: text.labelMedium?.copyWith(
+                          color: allDone ? fit.steps : colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  allDone ? LucideIcons.circleCheck : LucideIcons.chevronDown,
+                  size: 20,
+                  color: allDone ? fit.steps : colors.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The open exercise: photo, name, quiet kcal, menu, target, its sets and
+  /// Add set.
+  Widget _exerciseSection(
+    BuildContext context,
+    Exercise ex,
+    int index,
     UnitSystem units,
     List<WorkoutSession> allSessions,
   ) {
     final fit = context.fit;
     final colors = context.colors;
     final text = context.text;
-    final ex = _exercises[_exerciseIndex];
     final planned = _plannedFor(ex);
     final sets = _setsFor(ex.id);
     final prevExSets = WorkoutAnalytics.findPreviousExerciseSetsForDayPlan(
@@ -1254,379 +1868,206 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
       previousSets: prevExSets,
       unitSystem: units,
     );
+    final kcal = WorkoutCalories.exerciseKcal(
+      exerciseId: ex.id,
+      session: _session,
+      exerciseById: _allExercisesById,
+      profile: ref.read(userProfileProvider),
+    ).round();
+    final allDone = sets.isNotEmpty && sets.every((s) => s.completed);
+    final timed = sets.firstOrNull?.isTimed == true;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxl),
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: Gap.sm,
-          children: [
-            Text(
-              'Exercise ${_exerciseIndex + 1} of ${_exercises.length}',
-              style: text.labelSmall,
-            ),
-            Text(
-              '~${WorkoutCalories.exerciseKcal(exerciseId: ex.id, session: _session, exerciseById: _allExercisesById, profile: ref.read(userProfileProvider)).round()} kcal in this exercise',
-              style: text.labelLarge?.copyWith(color: fit.calories),
-            ),
-          ],
-        ),
-        const SizedBox(height: Gap.xs),
-        Text(ex.name, style: text.headlineMedium),
-        if (overloadHint != null) ...[
-          const SizedBox(height: Gap.xxs),
+    return Padding(
+      key: ValueKey('exercise-${ex.id}'),
+      padding: EdgeInsets.only(top: index == 0 ? Gap.xs : Gap.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Row(
             children: [
-              Icon(LucideIcons.trendingUp, size: 15, color: fit.steps),
-              const SizedBox(width: Gap.xxs),
-              Flexible(
+              if (allDone) ...[
+                Icon(LucideIcons.circleCheck, size: 18, color: fit.steps),
+                const SizedBox(width: Gap.xxs),
+              ],
+              Expanded(
                 child: Text(
-                  'Target: $overloadHint',
-                  style: text.labelLarge?.copyWith(color: fit.steps),
+                  ex.name,
+                  style: text.titleMedium?.copyWith(color: fit.accentText),
                 ),
               ),
-            ],
-          ),
-        ],
-        const SizedBox(height: Gap.xs),
-        Wrap(
-          spacing: Gap.xs,
-          runSpacing: Gap.xs,
-          children: [
-            ActionChip(
-              avatar: const Icon(LucideIcons.plus, size: 14),
-              label: const Text('Add exercise'),
-              onPressed: () => _pickAndAddExercise(),
-            ),
-            ActionChip(
-              avatar: const Icon(LucideIcons.refreshCw, size: 14),
-              label: const Text('Swap'),
-              onPressed: () => _pickAndAddExercise(swapCurrent: true),
-            ),
-            if (_exercises.length > 1)
-              ActionChip(
-                avatar: const Icon(LucideIcons.arrowUpDown, size: 14),
-                label: const Text('Reorder'),
-                onPressed: _reorderExercises,
-              ),
-          ],
-        ),
-        if (_restRunning || _lastActualRestSeconds != null) ...[
-          const SizedBox(height: Gap.sm),
-          Card(
-            child: Padding(
-              padding: Insets.card,
-              child: Row(
-                children: [
-                  ProgressRing(
-                    progress: _restTotal <= 0 ? 0 : _restRemaining / _restTotal,
-                    color: _restRunning ? colors.primary : fit.steps,
-                    trackColor: fit.ringTrack,
-                    stroke: 8,
-                    size: 64,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        _restRunning
-                            ? '$_restRemaining s'
-                            : '${_lastActualRestSeconds ?? 0} s',
-                        style: text.titleMedium,
+              // Calories matter for the whole session, not each set: a quiet
+              // mark here, the total at the end.
+              Semantics(
+                label: 'About $kcal calories in this exercise',
+                child: ExcludeSemantics(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        LucideIcons.flame,
+                        size: 14,
+                        color: colors.onSurfaceVariant,
                       ),
-                    ),
+                      Text('$kcal', style: text.labelSmall),
+                    ],
                   ),
-                  const SizedBox(width: Gap.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _restRunning
-                              ? 'Rest timer (${_restElapsedThisBreak}s elapsed)'
-                              : 'Actual rest taken: ${_lastActualRestSeconds}s',
-                          style: text.titleMedium,
-                        ),
-                        if (_restRunning) ...[
-                          const SizedBox(height: Gap.xs),
-                          Wrap(
-                            spacing: Gap.xs,
-                            children: [
-                              FilledButton.tonal(
-                                onPressed: () => _adjustRest(-15),
-                                child: const Text('-15s'),
-                              ),
-                              FilledButton.tonal(
-                                onPressed: () => _adjustRest(15),
-                                child: const Text('+15s'),
-                              ),
-                              TextButton(
-                                onPressed: () {
-                                  setState(_finishActiveRestInterval);
-                                },
-                                child: const Text('End rest'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'More for ${ex.name}',
+                icon: const Icon(LucideIcons.ellipsisVertical, size: 20),
+                onSelected: (v) {
+                  if (v == 'swap') _pickAndAddExercise(swap: ex);
+                  if (v == 'reorder') _reorderExercises();
+                  if (v == 'remove') _removeExercise(ex);
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'swap',
+                    child: Text('Swap exercise'),
+                  ),
+                  if (_exercises.length > 1)
+                    const PopupMenuItem(
+                      value: 'reorder',
+                      child: Text('Reorder exercises'),
                     ),
+                  const PopupMenuItem(
+                    value: 'remove',
+                    child: Text('Remove exercise'),
                   ),
                 ],
               ),
+              IconButton(
+                tooltip: 'Close ${ex.name}',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _setOpen(ex.id, false),
+                icon: const Icon(LucideIcons.chevronUp, size: 20),
+              ),
+            ],
+          ),
+          Text(
+            'Target ${planned.formattedReps}${timed ? ' s' : ' reps'}'
+            '${overloadHint != null ? ' · $overloadHint' : ''}',
+            style: text.labelMedium?.copyWith(
+              color: overloadHint != null ? fit.steps : null,
             ),
           ),
+          const SizedBox(height: Gap.xxs),
+          _SetTableHeader(
+            weightUnit: units == UnitSystem.imperial ? 'LB' : 'KG',
+            repsLabel: timed ? 'SEC' : 'REPS',
+          ),
+          for (final s in sets)
+            _setRow(
+              s,
+              canDelete: sets.length > 1,
+              units: units,
+              prev: prevExSets
+                  .where((p) => p.setIndex == s.setIndex && p.completed)
+                  .firstOrNull,
+            ),
+          const SizedBox(height: Gap.xxs),
+          FilledButton.tonalIcon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+            onPressed: () => _addSetTo(ex),
+            icon: const Icon(LucideIcons.plus, size: 18),
+            label: Text('Add set', semanticsLabel: 'Add set to ${ex.name}'),
+          ),
         ],
-        const SizedBox(height: Gap.md),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
+      ),
+    );
+  }
+
+  /// Rest: one slim row at the top of the list while resting.
+  /// True for a few seconds after a rest ends, while the bar shows
+  /// "Rest over".
+  bool _restJustEnded = false;
+  Timer? _restOverTimer;
+
+  /// Rest finished: two strong buzzes and a green "Rest over" bar for 5 s
+  /// (the notification also fires if the app is in the background).
+  void _alertRestOver() {
+    Haptics.heavy();
+    Future<void>.delayed(const Duration(milliseconds: 250), Haptics.heavy);
+    _restOverTimer?.cancel();
+    _restJustEnded = true;
+    _restOverTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _restJustEnded = false);
+    });
+  }
+
+  Widget _restRow(BuildContext context) {
+    final fit = context.fit;
+    final colors = context.colors;
+    final text = context.text;
+    final over = !_restRunning && _restJustEnded;
+    return Container(
+      margin: const EdgeInsets.only(top: Gap.xs),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Gap.sm,
+        vertical: Gap.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: over
+            ? fit.success.withValues(alpha: 0.22)
+            : colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(Gap.sm),
+        border: over ? Border.all(color: fit.success, width: 1.5) : null,
+      ),
+      child: Row(
+        children: [
+          if (over)
+            SizedBox(
+              width: 32,
+              height: 32,
+              child: Icon(LucideIcons.bellRing, color: fit.success),
+            )
+          else
+            ProgressRing(
+              progress: _restTotal <= 0 ? 0 : _restRemaining / _restTotal,
+              color: colors.primary,
+              trackColor: fit.ringTrack,
+              stroke: 4,
+              size: 32,
+              child: const SizedBox.shrink(),
+            ),
+          const SizedBox(width: Gap.sm),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
               child: Text(
-                'Sets (target ${planned.formattedReps}${sets.firstOrNull?.isTimed == true ? 's' : ''})',
-                style: text.titleMedium,
-              ),
-            ),
-            TextButton.icon(
-              onPressed: _addSetToCurrent,
-              icon: const Icon(LucideIcons.plus, size: 16),
-              label: const Text('Add set'),
-            ),
-          ],
-        ),
-        const SizedBox(height: Gap.xs),
-        ...sets.map((s) {
-          final prev = prevExSets
-              .where((p) => p.setIndex == s.setIndex && p.completed)
-              .firstOrNull;
-          final prevText = prev == null
-              ? 'Prev: —'
-              : (prev.weightKg != null && prev.weightKg! > 0
-                    ? 'Prev: ${UnitConverter.formatWeight(prev.weightKg!, units)} × ${prev.reps}'
-                    : 'Prev: ${prev.reps}${prev.isTimed ? 's' : ' reps'}');
-
-          final stepDisplay = units == UnitSystem.imperial
-              ? (_weightStepKg * 2).roundToDouble()
-              : _weightStepKg;
-          final wCtrl = _weightCtrlFor(s, units);
-          final rCtrl = _repsCtrlFor(s);
-
-          final kcalText = s.completed
-              ? '+${WorkoutCalories.setKcal(set: s, exercise: ex, profile: ref.read(userProfileProvider)).round()} kcal'
-              : null;
-
-          final weightField = _numberStepper(
-            caption: units == UnitSystem.imperial ? 'lb' : 'kg',
-            controller: wCtrl,
-            decimal: true,
-            hint: '—',
-            decreaseTip: 'Decrease weight',
-            increaseTip: 'Increase weight',
-            onDecrease: () => _adjustSetWeight(s, -stepDisplay, units),
-            onIncrease: () => _adjustSetWeight(s, stepDisplay, units),
-            onChanged: (txt) {
-              final v = double.tryParse(txt.trim().replaceAll(',', '.'));
-              final kg = v == null
-                  ? null
-                  : (units == UnitSystem.imperial
-                        ? UnitConverter.lbToKg(v)
-                        : v);
-              _updateSet(s.copyWith(weightKg: kg, clearWeight: kg == null));
-            },
-          );
-          final repsField = _numberStepper(
-            caption: s.isTimed ? 'seconds' : 'reps',
-            controller: rCtrl,
-            decimal: false,
-            decreaseTip: 'Decrease reps',
-            increaseTip: 'Increase reps',
-            onDecrease: () => _adjustSetReps(s, -1),
-            onIncrease: () => _adjustSetReps(s, 1),
-            onChanged: (txt) {
-              final v = int.tryParse(txt.trim());
-              if (v != null && v >= 0) _updateSet(s.copyWith(reps: v));
-            },
-          );
-
-          return Padding(
-            padding: const EdgeInsets.only(bottom: Gap.xs),
-            child: Card(
-              child: Padding(
-                padding: Insets.card,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        // Wraps instead of overflowing on narrow phones or
-                        // with large text.
-                        Expanded(
-                          child: Wrap(
-                            spacing: Gap.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                'Set ${s.setIndex + 1}',
-                                style: text.titleMedium,
-                              ),
-                              ActionChip(
-                                visualDensity: VisualDensity.compact,
-                                label: Text(s.setType.label),
-                                onPressed: () async {
-                                  final next =
-                                      SetType.values[(s.setType.index + 1) %
-                                          SetType.values.length];
-                                  await _updateSet(s.copyWith(setType: next));
-                                },
-                              ),
-                              if (kcalText != null)
-                                Text(
-                                  kcalText,
-                                  style: text.labelLarge?.copyWith(
-                                    color: fit.calories,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (sets.length > 1)
-                          IconButton(
-                            tooltip: 'Delete set',
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 40,
-                            ),
-                            padding: EdgeInsets.zero,
-                            onPressed: () => _deleteSet(s),
-                            icon: const Icon(LucideIcons.trash2, size: 16),
-                          ),
-                        IconButton(
-                          tooltip: s.completed ? 'Completed' : 'Mark set done',
-                          iconSize: 28,
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          onPressed: () => _toggleSet(s),
-                          icon: Icon(
-                            s.completed
-                                ? LucideIcons.circleCheck
-                                : LucideIcons.circle,
-                            color: s.completed
-                                ? fit.steps
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: Gap.xs),
-                      child: Text(prevText, style: text.bodyMedium),
-                    ),
-                    // Side by side when there is room, stacked when not.
-                    LayoutBuilder(
-                      builder: (context, c) {
-                        final scale = MediaQuery.textScalerOf(context)
-                            .scale(1.0);
-                        final stack = c.maxWidth < 270 * scale;
-                        if (s.isTimed) return repsField;
-                        if (stack) {
-                          return Column(
-                            children: [
-                              weightField,
-                              const SizedBox(height: Gap.xs),
-                              repsField,
-                            ],
-                          );
-                        }
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: weightField),
-                            const SizedBox(width: Gap.sm),
-                            Expanded(child: repsField),
-                          ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: Gap.xs),
-                    Wrap(
-                      spacing: Gap.xxs,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(right: Gap.xxs),
-                          child: Text(
-                            s.rpe != null ? 'RPE ${s.rpe}' : 'Optional RPE:',
-                            style: text.labelSmall,
-                          ),
-                        ),
-                        for (final rpeVal in [7, 8, 9, 10])
-                          ChoiceChip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text('$rpeVal'),
-                            selected: s.rpe == rpeVal,
-                            onSelected: (sel) => _updateSet(
-                              s.copyWith(
-                                rpe: sel ? rpeVal : null,
-                                clearRpe: !sel,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
+                over ? 'Rest over. Next set!' : 'Rest ${_restRemaining}s',
+                style: text.titleMedium?.copyWith(
+                  color: over ? fit.success : null,
                 ),
               ),
             ),
-          );
-        }),
-        const SizedBox(height: Gap.md),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.tonalIcon(
-                onPressed: _exerciseIndex > 0
-                    ? () {
-                        setState(() => _exerciseIndex--);
-                        unawaited(_save());
-                      }
-                    : null,
-                icon: const Icon(LucideIcons.arrowLeft, size: 18),
-                label: const Text('Previous'),
-              ),
+          ),
+          if (over)
+            TextButton(
+              style: _compact,
+              onPressed: () => setState(() => _restJustEnded = false),
+              child: const Text('OK'),
             ),
-            const SizedBox(width: Gap.sm),
-            Expanded(
-              child: _exerciseIndex < _exercises.length - 1
-                  ? FilledButton.icon(
-                      onPressed: () {
-                        setState(() => _exerciseIndex++);
-                        unawaited(_save());
-                      },
-                      icon: const Icon(LucideIcons.arrowRight, size: 18),
-                      label: const Text('Next exercise'),
-                    )
-                  : FilledButton.icon(
-                      onPressed: _phasePlan.cooldowns.isNotEmpty
-                          ? _startCooldown
-                          : _finishWorkout,
-                      icon: Icon(
-                        _phasePlan.cooldowns.isNotEmpty
-                            ? LucideIcons.wind
-                            : LucideIcons.check,
-                        size: 18,
-                      ),
-                      label: Text(
-                        _phasePlan.cooldowns.isNotEmpty
-                            ? 'Cool-down'
-                            : 'Finish workout',
-                      ),
-                    ),
+          if (_restRunning) ...[
+            TextButton(
+              style: _compact,
+              onPressed: () => _adjustRest(-15),
+              child: const Text('-15s'),
+            ),
+            TextButton(
+              style: _compact,
+              onPressed: () => _adjustRest(15),
+              child: const Text('+15s'),
+            ),
+            TextButton(
+              style: _compact,
+              onPressed: () => setState(_finishActiveRestInterval),
+              child: const Text('End rest'),
             ),
           ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1641,61 +2082,49 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.xxl),
       children: [
+        // One line: which part and how far on the left, Skip on the right.
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Chip(
-              avatar: Icon(
-                isWarmup ? LucideIcons.flame : LucideIcons.wind,
-                size: 16,
-                color: isWarmup ? fit.calories : fit.water,
-              ),
-              label: Text(
-                '${isWarmup ? 'Dynamic warm-up' : 'Static cool-down'} · ${_prepIndex + 1}/${items.length}',
+            Icon(
+              isWarmup ? LucideIcons.flame : LucideIcons.wind,
+              size: 20,
+              color: isWarmup ? fit.calories : fit.water,
+            ),
+            const SizedBox(width: Gap.xs),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isWarmup ? 'Dynamic warm-up' : 'Static cool-down',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleSmall,
+                  ),
+                  Text(
+                    '${_prepIndex + 1} of ${items.length}',
+                    style: text.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
-            TextButton(
+            const SizedBox(width: Gap.xs),
+            // A clear button, so it is easy to see that warming up is
+            // optional.
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                backgroundColor: fit.accentText.withValues(alpha: 0.14),
+                foregroundColor: fit.accentText,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: Gap.sm),
+              ),
               onPressed: isWarmup ? _skipWarmup : _finishWorkout,
-              child: Text(isWarmup ? 'Skip warm-up' : 'Skip cool-down'),
+              icon: const Icon(LucideIcons.skipForward, size: 16),
+              label: Text(isWarmup ? 'Skip warm-up' : 'Skip cool-down'),
             ),
           ],
-        ),
-        const SizedBox(height: Gap.xs),
-        Card(
-          color: colors.surfaceContainerHigh,
-          child: Padding(
-            padding: Insets.card,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        isWarmup ? 'Why warm up?' : 'Why stretch after?',
-                        style: text.titleMedium,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              const LearnScreen(initialTab: LearnTab.warmup),
-                        ),
-                      ),
-                      child: const Text('Learn'),
-                    ),
-                  ],
-                ),
-                Text(
-                  isWarmup
-                      ? 'Dynamic warm-ups raise muscle temperature and prepare your exact working joints without hurting lifting strength. Save long static holds for after training.'
-                      : 'Calm 20–30 second static holds on warm muscles release post-session tension and maintain healthy range of motion.',
-                  style: text.bodyMedium,
-                ),
-              ],
-            ),
-          ),
         ),
         const SizedBox(height: Gap.md),
         Text(item.name, style: text.headlineMedium),
@@ -1704,41 +2133,8 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
           item.defaultReps,
           style: text.titleMedium?.copyWith(color: fit.accentText),
         ),
-        if (item.imageAssetPaths.isNotEmpty) ...[
-          const SizedBox(height: Gap.md),
-          ClipRRect(
-            borderRadius: Radii.cardBorder,
-            child: SizedBox(
-              height: 150,
-              child: Row(
-                children: item.imageAssetPaths
-                    .map(
-                      (path) => Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: Gap.xxs,
-                          ),
-                          child: Image.asset(
-                            path,
-                            fit: BoxFit.cover,
-                            cacheWidth: 320,
-                            excludeFromSemantics: true,
-                            errorBuilder: (_, _, _) => Container(
-                              color: colors.surfaceContainerHigh,
-                              child: Icon(
-                                LucideIcons.activity,
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-          ),
-        ],
+        const SizedBox(height: Gap.md),
+        MotionDemo(paths: item.imageAssetPaths),
         const SizedBox(height: Gap.md),
         Card(
           child: Padding(
@@ -1810,6 +2206,43 @@ class _SessionPlayerScreenState extends ConsumerState<SessionPlayerScreen> {
               _prepIndex < items.length - 1
                   ? 'Next movement'
                   : (isWarmup ? 'Begin main workout' : 'Finish workout'),
+            ),
+          ),
+        ),
+        const SizedBox(height: Gap.xs),
+        Card(
+          color: colors.surfaceContainerHigh,
+          child: Padding(
+            padding: Insets.card,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        isWarmup ? 'Why warm up?' : 'Why stretch after?',
+                        style: text.titleMedium,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              const LearnScreen(initialTab: LearnTab.warmup),
+                        ),
+                      ),
+                      child: const Text('Learn'),
+                    ),
+                  ],
+                ),
+                Text(
+                  isWarmup
+                      ? 'Dynamic warm-ups raise muscle temperature and prepare your exact working joints without hurting lifting strength. Save long static holds for after training.'
+                      : 'Calm 20–30 second static holds on warm muscles release post-session tension and maintain healthy range of motion.',
+                  style: text.bodyMedium,
+                ),
+              ],
             ),
           ),
         ),

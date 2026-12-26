@@ -16,6 +16,7 @@ import 'diet_food_picker_sheet.dart';
 import 'diet_texts.dart';
 import 'diet_wizard_screen.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/undo_snack_bar.dart';
 
 /// The "Your diet" tab: starts the question flow, then shows the day's plan.
 class DietTab extends ConsumerWidget {
@@ -271,7 +272,7 @@ class _DietPlanView extends ConsumerWidget {
                               ScaffoldMessenger.of(context)
                                 ..clearSnackBars()
                                 ..showSnackBar(
-                                  SnackBar(
+                                  fitSnackBar(
                                     content: Text(
                                       '$n foods added to today\'s log',
                                     ),
@@ -307,8 +308,12 @@ class _DietPlanView extends ConsumerWidget {
                   GoalType.maintain => 'Maintain your weight',
                   GoalType.lose =>
                     'Lose ${DietPlanner.paceLabel(profile.goalPace)}',
+                  GoalType.fatLoss =>
+                    'Lose fat, ${DietPlanner.paceLabel(profile.goalPace)}',
                   GoalType.gain =>
-                    'Gain ${DietPlanner.paceLabel(profile.goalPace)}',
+                    'Gain muscle, ${DietPlanner.paceLabel(profile.goalPace)}',
+                  GoalType.weightGain =>
+                    'Gain weight, ${DietPlanner.paceLabel(profile.goalPace, goal: GoalType.weightGain)}',
                 }, style: text.titleMedium?.copyWith(color: fit.accentText)),
                 const SizedBox(height: Gap.sm),
                 _Bar(
@@ -811,7 +816,7 @@ class _MealCard extends ConsumerWidget {
                           ScaffoldMessenger.of(context)
                             ..clearSnackBars()
                             ..showSnackBar(
-                              SnackBar(
+                              fitSnackBar(
                                 content: Text(
                                   '${meal.slot.label} logged ($n foods)',
                                 ),
